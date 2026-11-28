@@ -7,6 +7,7 @@ import { Navbar } from '@/components/layout/navbar';
 import { Product } from '@/features/catalog/components/product-card-view';
 import { HeroCarousel } from '@/components/hero-carousel';
 import { CircularCategoryShowcase } from '@/components/circular-category-carousel';
+import { NewArrivals3DOrbit } from '@/components/new-arrivals-3d-orbit';
 
 // Static category data to ensure immediate initial rendering
 const INITIAL_CATEGORIES = [
@@ -59,7 +60,7 @@ export default function Home() {
     const fetchMarketplaceData = async () => {
       try {
         const [prodRes, dealRes, trendRes, hotRes, catRes] = await Promise.allSettled([
-          fetch('/api/products?limit=8').then((res) => (res.ok ? res.json() : [])),
+          fetch('/api/products?limit=16').then((res) => (res.ok ? res.json() : [])),
           fetch('/api/merchandising/flash-deals').then((res) => (res.ok ? res.json() : [])),
           fetch('/api/merchandising/trending').then((res) => (res.ok ? res.json() : [])),
           fetch('/api/merchandising/hot-sales').then((res) => (res.ok ? res.json() : [])),
@@ -181,7 +182,7 @@ export default function Home() {
         return tB - tA;
       }
       return (b.id || '').localeCompare(a.id || '');
-    }).slice(0, 4);
+    }).slice(0, 16);
   }, [productsList]);
 
 
@@ -218,72 +219,14 @@ export default function Home() {
         subtitle="Discover products across our curated marketplace departments"
       />
 
-      {/* 3.5. New Arrivals Section */}
-      <section className="py-16">
-        <div className="container mx-auto px-4">
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-4 mb-8">
-            <div>
-              <h2 className="text-2xl font-bold tracking-tight">🆕 New Arrivals</h2>
-              <p className="text-xs text-muted-foreground mt-0.5">Most recently uploaded products from our stores.</p>
-            </div>
-            <Link href="/search" className="text-sm font-semibold text-primary hover:underline">View All New Products →</Link>
-          </div>
-
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
-            {isLoadingCatalog && newArrivals.length === 0 ? (
-              [1, 2, 3, 4].map((n) => (
-                <div key={n} className="rounded-2xl border border-border p-4 h-72 animate-pulse bg-secondary/15 flex flex-col justify-between">
-                  <div className="h-40 bg-secondary/35 rounded-xl mb-4"></div>
-                  <div className="h-4 bg-secondary/35 rounded w-3/4 mb-2"></div>
-                  <div className="h-4 bg-secondary/35 rounded w-1/2"></div>
-                </div>
-              ))
-            ) : newArrivals.length === 0 ? (
-              <div className="col-span-2 md:col-span-4 text-center py-8 text-xs text-muted-foreground">
-                No new products available at the moment.
-              </div>
-            ) : (
-              newArrivals.map((p) => (
-                <Card key={p.id} className="overflow-hidden flex flex-col group hover:-translate-y-1 transition-all duration-300">
-                  <div className="relative aspect-square bg-secondary/50 overflow-hidden">
-                    <Link href={`/product/${p.id}`} className="block w-full h-full">
-                      <img src={p.image} alt={p.name} loading="lazy" decoding="async" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
-                    </Link>
-                    <span className="absolute top-2.5 left-2.5 bg-primary text-primary-foreground text-[9px] font-extrabold px-2 py-0.5 rounded-full uppercase tracking-wider">
-                      New
-                    </span>
-                    {p.discount !== undefined && p.discount > 0 && (
-                      <span className="absolute bottom-2.5 left-2.5 bg-destructive text-white text-[9px] font-extrabold px-2 py-0.5 rounded uppercase tracking-wider">
-                        -{p.discount}%
-                      </span>
-                    )}
-                  </div>
-                  <CardContent className="p-4 flex-1 flex flex-col justify-between">
-                    <div className="space-y-1">
-                      <span className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider">{p.brand || 'Generic'}</span>
-                      <h3 className="font-bold text-sm text-foreground line-clamp-2 leading-tight group-hover:text-primary transition-colors cursor-pointer">
-                        <Link href={`/product/${p.id}`}>{p.name}</Link>
-                      </h3>
-                    </div>
-                    <div className="mt-4 flex items-center justify-between">
-                      <span className="font-bold text-sm text-foreground">PKR {p.price.toLocaleString()}</span>
-                      <button
-                        onClick={() => handleAddToCart(p.name)}
-                        className="h-8 w-8 rounded-full bg-primary/10 text-primary flex items-center justify-center hover:bg-primary hover:text-white transition-colors duration-200 active:scale-90"
-                        title="Add to Cart"
-                      >
-                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M12 4v16m8-8H4" />
-                        </svg>
-                      </button>
-                    </div>
-                  </CardContent>
-                </Card>
-              ))
-            )}
-          </div>
-        </div>
-      </section>
+      {/* 3.5. 3D New Arrivals Orbit Showcase */}
+      <NewArrivals3DOrbit
+        products={newArrivals}
+        isLoading={isLoadingCatalog}
+        title="New Arrivals Orbit"
+        subtitle="Discover our latest department arrivals in an interactive 3D orbit"
+        viewAllHref="/search"
+      />
 
       {/* 4. Flash Deals Section */}
       <section className="py-16">
