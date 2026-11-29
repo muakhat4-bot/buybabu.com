@@ -4,47 +4,82 @@ import { randomUUID } from 'crypto';
 
 export const dynamic = 'force-dynamic';
 
-const QUERY_TIMEOUT_MS = 8000;
+const QUERY_TIMEOUT_MS = 10000;
+const AUTH_TIMEOUT_MS = 5000;
+
+function sanitizeFilterValue(value: string): string {
+  // Strip characters that can alter PostgREST filter expressions
+  return value.replace(/[^a-zA-Z0-9._@-]/g, '').slice(0, 128);
+}
 
 export async function GET(request: Request) {
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
+  const controller = new AbortController();
+
   try {
-    // 1. Authoritative Customer Identification
+    // 1. Authoritative Customer Identification (with explicit timeout guard)
     let customerUserId: string | null = null;
     const authHeader = request.headers.get('authorization');
 
     if (authHeader?.startsWith('Bearer ')) {
       const token = authHeader.replace(/^Bearer\s+/i, '').trim();
-      try {
-        const { data: userData } = await supabaseAdmin.auth.getUser(token);
-        if (userData?.user?.id) {
-          customerUserId = userData.user.id;
+      if (token) {
+        let authTimeoutId: ReturnType<typeof setTimeout> | undefined;
+        try {
+          const authPromise = supabaseAdmin.auth.getUser(token);
+          const authTimeoutPromise = new Promise<never>((_, reject) => {
+            authTimeoutId = setTimeout(() => reject(new Error('AUTH_TIMEOUT')), AUTH_TIMEOUT_MS);
+          });
+          const { data: userData } = await Promise.race([authPromise, authTimeoutPromise]);
+          if (userData?.user?.id) {
+            customerUserId = userData.user.id;
+          }
+        } catch (authErr: any) {
+          if (authErr?.message === 'AUTH_TIMEOUT') {
+            return NextResponse.json(
+              { error: 'Authentication verification timed out. Please try again.' },
+              { status: 504 }
+            );
+          }
+          console.warn('[API /api/orders GET] Auth token validation error:', authErr);
+        } finally {
+          if (authTimeoutId) clearTimeout(authTimeoutId);
         }
-      } catch (authErr) {
-        console.warn('[API /api/orders GET] Auth token validation error:', authErr);
       }
     }
 
     const { searchParams } = new URL(request.url);
-    const orderNumber = searchParams.get('orderNumber') || searchParams.get('id');
-    const guestEmail = searchParams.get('email')?.toLowerCase().trim();
-    const guestPhone = searchParams.get('phone')?.trim();
-    const page = Math.max(1, parseInt(searchParams.get('page') || '1', 10));
-    const limit = Math.min(100, Math.max(1, parseInt(searchParams.get('limit') || '50', 10)));
+    const rawOrderNumber = (searchParams.get('orderNumber') || searchParams.get('id') || '').trim();
+    const orderNumber = rawOrderNumber ? sanitizeFilterValue(rawOrderNumber) : '';
+    const guestEmail = (searchParams.get('email') || '').toLowerCase().trim().slice(0, 254);
+    const guestPhone = (searchParams.get('phone') || '').trim().slice(0, 32);
+
+    const parsedPage = Number.parseInt(searchParams.get('page') || '1', 10);
+    const page = Number.isFinite(parsedPage) && parsedPage >= 1 ? parsedPage : 1;
+
+    const parsedLimit = Number.parseInt(searchParams.get('limit') || '20', 10);
+    const limit = Number.isFinite(parsedLimit) ? Math.min(50, Math.max(1, parsedLimit)) : 20;
     const skip = (page - 1) * limit;
 
-    // Security Gate: Customer must either be authenticated OR provide verified guest order lookup params
+    // Security Gate: Block unbounded full-table scans.
+    // Customer must either be authenticated OR provide verified guest order lookup params.
     if (!customerUserId) {
       if (orderNumber && (guestEmail || guestPhone)) {
         // Allow guest lookup of their specific order with verification
+      } else if (orderNumber && !guestEmail && !guestPhone) {
+        return NextResponse.json(
+          { error: 'Missing email or phone for guest order lookup.' },
+          { status: 400 }
+        );
       } else {
         return NextResponse.json(
-          { error: 'Unauthorized. Please log in to view your orders.' },
+          { error: 'Unauthorized. Please log in or provide an orderNumber with email/phone.' },
           { status: 401 }
         );
       }
     }
 
-    // 2. Query Orders with Timeout Protection
+    // 2. Query Orders with AbortController + Timeout Protection
     const queryPromise = (async () => {
       let query = supabaseAdmin
         .from('orders')
@@ -77,7 +112,8 @@ export async function GET(request: Request) {
           )
         `)
         .order('created_at', { ascending: false })
-        .range(skip, skip + limit - 1);
+        .range(skip, skip + limit - 1)
+        .abortSignal(controller.signal);
 
       if (customerUserId) {
         query = query.eq('user_id', customerUserId);
@@ -109,7 +145,8 @@ export async function GET(request: Request) {
       const { data: dbPayments, error: paymentsError } = await supabaseAdmin
         .from('payments')
         .select('order_id, payment_method, amount, status, transaction_id, gateway_response')
-        .in('order_id', orderIds);
+        .in('order_id', orderIds)
+        .abortSignal(controller.signal);
 
       if (paymentsError) {
         console.warn('[API /api/orders GET] Payments fetch warning:', paymentsError.message);
@@ -166,15 +203,18 @@ export async function GET(request: Request) {
       });
     })();
 
-    const timeoutPromise = new Promise<never>((_, reject) =>
-      setTimeout(() => reject(new Error('DATABASE_TIMEOUT')), QUERY_TIMEOUT_MS)
-    );
+    const timeoutPromise = new Promise<never>((_, reject) => {
+      timeoutId = setTimeout(() => {
+        controller.abort();
+        reject(new Error('DATABASE_TIMEOUT'));
+      }, QUERY_TIMEOUT_MS);
+    });
 
     const result = await Promise.race([queryPromise, timeoutPromise]);
     return NextResponse.json(result);
   } catch (err: any) {
     console.error('[API /api/orders GET] Internal error:', err?.message || err);
-    if (err?.message === 'DATABASE_TIMEOUT') {
+    if (err?.message === 'DATABASE_TIMEOUT' || err?.name === 'AbortError') {
       return NextResponse.json(
         { error: 'Order request timed out. Please try again.' },
         { status: 504 }
@@ -184,6 +224,8 @@ export async function GET(request: Request) {
       { error: 'Internal server error' },
       { status: 500 }
     );
+  } finally {
+    if (timeoutId) clearTimeout(timeoutId);
   }
 }
 
@@ -314,30 +356,33 @@ export async function POST(request: Request) {
       const item = aggregatedCartItems[lineKey];
       if (!item) continue;
 
-      // Query variant by SKU, ID, or product_id
-      let { data: variants } = await supabaseAdmin
-        .from('product_variants')
-        .select(`
-          id,
-          sku,
-          price,
-          product_id,
-          products!inner (
-            id,
-            name,
-            status,
-            approval_status,
-            vendor_id,
-            vendors!inner (
+      // Query variant by sanitized SKU, ID, or product_id
+      const safeItemId = sanitizeFilterValue(item.id);
+      let { data: variants } = safeItemId
+        ? await supabaseAdmin
+            .from('product_variants')
+            .select(`
               id,
-              store_name,
-              commission_rate,
-              status
-            )
-          )
-        `)
-        .or(`id.eq.${item.id},sku.eq.${item.id},product_id.eq.${item.id}`)
-        .limit(1);
+              sku,
+              price,
+              product_id,
+              products!inner (
+                id,
+                name,
+                status,
+                approval_status,
+                vendor_id,
+                vendors!inner (
+                  id,
+                  store_name,
+                  commission_rate,
+                  status
+                )
+              )
+            `)
+            .or(`id.eq.${safeItemId},sku.eq.${safeItemId},product_id.eq.${safeItemId}`)
+            .limit(1)
+        : { data: [] as any[] };
 
       let variant = variants?.[0];
 
