@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { Button, Card, CardContent, Input, Logo } from '@villex/ui';
 import { Navbar } from '@/components/layout/navbar';
 import { Product } from '@/features/catalog/components/product-card-view';
-import { HeroCarousel } from '@/components/hero-carousel';
+import { AmazonHeroCarousel } from '@/components/amazon-hero-carousel';
 import { CircularCategoryShowcase } from '@/components/circular-category-carousel';
 import { NewArrivals3DOrbit } from '@/components/new-arrivals-3d-orbit';
 
@@ -202,14 +202,9 @@ export default function Home() {
         </div>
       )}
 
-      {/* 2. Hero Section with Kitchen Banner */}
-      <section className="relative w-full bg-secondary/5 pt-0">
-        {/* Custom 3D Parallax & Transition Hero Carousel */}
-        <HeroCarousel />
-
-
-
-
+      {/* 2. Amazon-Style 12-Card Hero Showcase Carousel */}
+      <section className="relative w-full pt-0">
+        <AmazonHeroCarousel />
       </section>
 
       {/* 3. 3D Circular Category Showcase */}
