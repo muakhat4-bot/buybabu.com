@@ -39,6 +39,11 @@ export function CircularCategoryShowcase({
   const containerRef = React.useRef<HTMLDivElement | null>(null);
   const autoPlayTimerRef = React.useRef<NodeJS.Timeout | null>(null);
   const resumeTimerRef = React.useRef<NodeJS.Timeout | null>(null);
+  const prevActiveIndexRef = React.useRef(0);
+
+  React.useEffect(() => {
+    prevActiveIndexRef.current = activeIndex;
+  }, [activeIndex]);
 
   const total = categories.length;
 
@@ -112,7 +117,7 @@ export function CircularCategoryShowcase({
 
     autoPlayTimerRef.current = setInterval(() => {
       handleNext();
-    }, 4200);
+    }, 2000);
 
     return () => {
       if (autoPlayTimerRef.current) clearInterval(autoPlayTimerRef.current);
@@ -189,9 +194,16 @@ export function CircularCategoryShowcase({
   const isMobile = containerWidth < 640;
   const isTablet = containerWidth >= 640 && containerWidth < 1024;
 
-  const radius = isMobile ? 135 : isTablet ? 270 : 400;
-  const cardWidth = isMobile ? 118 : isTablet ? 180 : 220;
-  const cardHeight = isMobile ? 180 : isTablet ? 245 : 295;
+  // Desktop displays 4 categories on each side + 1 center (9 total); tablet shows 2 per side; mobile shows 1 per side
+  const maxVisibleSteps = isMobile ? 1 : isTablet ? 2 : 4;
+  const cardWidth = isMobile ? 124 : isTablet ? 168 : 176;
+  const cardHeight = isMobile ? 185 : isTablet ? 235 : 265;
+  const radius = isMobile
+    ? Math.min(135, Math.max(105, (containerWidth - 130) / 2))
+    : isTablet
+      ? Math.min(280, Math.max(210, (containerWidth - 150) / 2))
+      : Math.min(540, Math.max(380, (containerWidth - 140) / 2));
+  const arcStepDeg = isMobile ? 42 : isTablet ? 32 : 19;
 
   return (
     <section
@@ -281,42 +293,40 @@ export function CircularCategoryShowcase({
             while (diff > total / 2) diff -= total;
             while (diff < -total / 2) diff += total;
 
-            // Compute angle around circular ring
-            const stepDeg = 360 / Math.max(1, total);
-            const angleDeg = diff * stepDeg;
+            // Detect wrap-around jump (e.g. -4 <-> +4 when total === 9) so wrapping card doesn't fly across center
+            let prevDiff = idx - prevActiveIndexRef.current;
+            while (prevDiff > total / 2) prevDiff -= total;
+            while (prevDiff < -total / 2) prevDiff += total;
+            const isWrappingJump = Math.abs(diff - prevDiff) > 2;
+
+            const absDiff = Math.abs(diff);
+            const isCenterActive = absDiff < 0.5;
+            const isVisible = absDiff <= maxVisibleSteps + 0.1;
+
+            // Map visible steps onto a monotonic 3D horizontal arc (-maxArc to +maxArc)
+            const clampedStep = Math.max(-(maxVisibleSteps + 0.8), Math.min(maxVisibleSteps + 0.8, diff));
+            const angleDeg = clampedStep * arcStepDeg;
             const angleRad = (angleDeg * Math.PI) / 180;
 
-            // Cartesian 3D coordinates on horizontal ring
             const sinVal = Math.sin(angleRad);
             const cosVal = Math.cos(angleRad);
 
             const x = sinVal * radius;
-            const z = (cosVal - 1) * radius * 0.85; // Front card is at z = 0, recessed cards have z < 0
+            const z = (cosVal - 1) * (isMobile ? 140 : isTablet ? 240 : 380);
 
-            const isCenterActive = Math.abs(diff) < 0.5;
-            const isAdjacent = Math.abs(diff) >= 0.5 && Math.abs(diff) < 1.5;
+            // Progressive depth scaling: center is largest (1.15), decreasing smoothly per step
+            const scaleMap = [1.15, 0.94, 0.81, 0.70, 0.61];
+            const stepFloor = Math.min(4, Math.floor(absDiff));
+            const scale = isCenterActive ? 1.15 : (scaleMap[stepFloor] ?? 0.56);
 
-            // On mobile, show center and adjacent cards to prevent viewport overflow
-            const isVisible = isMobile ? Math.abs(diff) <= 1.2 : cosVal > -0.15;
+            // Subtle perspective Y-rotation keeping side cards legible
+            const rotateY = -angleDeg * 0.45;
 
-            // Depth scaling: front card is larger (1.15), adjacent cards are natural (0.88 - 0.92)
-            const scale = isCenterActive
-              ? 1.15
-              : 0.74 + 0.22 * Math.pow(Math.max(0, cosVal), 1.5);
+            // Keep all visible side cards crisp and readable without washing out
+            const opacityMap = [1.0, 0.98, 0.95, 0.91, 0.86];
+            const opacity = isVisible ? (opacityMap[stepFloor] ?? 0.82) : 0;
 
-            // Realistic perspective Y-rotation
-            const rotateY = -angleDeg * 0.65;
-
-            // Visual clarity: Keep all visible cards solid and fully opaque to prevent washed-out white bleed-through
-            const opacity = isVisible
-              ? isCenterActive
-                ? 1.0
-                : isAdjacent
-                  ? 0.98
-                  : 0.94
-              : 0;
-
-            const zIndex = Math.round((cosVal + 1) * 50);
+            const zIndex = 100 - Math.round(absDiff * 10);
 
             const imageUrl =
               cat.image ||
@@ -334,9 +344,9 @@ export function CircularCategoryShowcase({
                     return;
                   }
                 }}
-                className={`absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 transition-all duration-700 ease-out group block ${
-                  isVisible ? 'pointer-events-auto' : 'pointer-events-none'
-                }`}
+                className={`absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 group block ${
+                  isWrappingJump ? '' : 'transition-all duration-700 ease-out'
+                } ${isVisible ? 'pointer-events-auto' : 'pointer-events-none'}`}
                 style={{
                   width: `${cardWidth}px`,
                   height: `${cardHeight}px`,
