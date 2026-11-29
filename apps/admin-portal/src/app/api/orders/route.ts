@@ -12,14 +12,33 @@ export async function GET(request: Request) {
   try {
     const { data: dbOrders, error } = await supabaseAdmin
       .from('orders')
-      .select('*, order_items(*), payments(*), users(*)')
+      .select('*, order_items(*), users(id, first_name, last_name, email, phone)')
       .order('created_at', { ascending: false });
 
     if (error) throw error;
 
-    const mapped = (dbOrders || []).map(o => {
-      const payment = Array.isArray(o.payments) ? o.payments[0] : o.payments;
-      const user = o.users;
+    const filteredOrders = dbOrders || [];
+    const orderIds = filteredOrders.map(o => o.id);
+    const paymentsMap = new Map<string, any>();
+
+    if (orderIds.length > 0) {
+      const { data: dbPayments, error: paymentsError } = await supabaseAdmin
+        .from('payments')
+        .select('order_id, payment_method, amount, status, transaction_id, gateway_response')
+        .in('order_id', orderIds);
+
+      if (!paymentsError && dbPayments) {
+        dbPayments.forEach((p: any) => {
+          if (p.order_id && !paymentsMap.has(p.order_id)) {
+            paymentsMap.set(p.order_id, p);
+          }
+        });
+      }
+    }
+
+    const mapped = filteredOrders.map(o => {
+      const payment = paymentsMap.get(o.id);
+      const user = o.users as any;
 
       let payMethodStr = 'Cash on Delivery (COD)';
       if (payment?.payment_method === PaymentMethod.EASYPAISA) payMethodStr = 'EasyPaisa';
@@ -144,66 +163,72 @@ export async function PUT(request: Request) {
           const today = new Date().toISOString().split('T')[0];
 
           if (newStatus === OrderStatus.DELIVERED && oldStatus !== OrderStatus.DELIVERED) {
-            wallet.pendingBalance = Math.max(0, (wallet.pendingBalance || 0) - orderTotal);
-            
-            const commission = Math.round(orderTotal * 0.10);
-            const netAmount = orderTotal - commission;
-            
-            wallet.availableBalance = (wallet.availableBalance || 0) + netAmount;
-            wallet.lifetimeSales = (wallet.lifetimeSales || 0) + orderTotal;
-            wallet.lifetimeCommission = (wallet.lifetimeCommission || 0) + commission;
-
-            wallet.transactions.push({
-              id: `txn-sale-${order.order_number}-${Date.now()}`,
-              type: 'SALE',
-              amount: orderTotal,
-              orderId: order.order_number,
-              date: today,
-              status: 'COMPLETED',
-              details: `Gross Sale for Order #${order.order_number}`
-            });
-
-            wallet.transactions.push({
-              id: `txn-comm-${order.order_number}-${Date.now()}`,
-              type: 'COMMISSION',
-              amount: commission,
-              orderId: order.order_number,
-              date: today,
-              status: 'COMPLETED',
-              details: `10% Buy Babu Commission for Order #${order.order_number}`
-            });
-          }
-
-          if (newStatus === OrderStatus.CANCELLED && oldStatus !== OrderStatus.CANCELLED) {
-            if (oldStatus === OrderStatus.DELIVERED) {
+            const alreadyCredited = wallet.transactions.some((t: any) => t.orderId === order.order_number && t.type === 'SALE');
+            if (!alreadyCredited) {
+              wallet.pendingBalance = Math.max(0, (wallet.pendingBalance || 0) - orderTotal);
+              
               const commission = Math.round(orderTotal * 0.10);
               const netAmount = orderTotal - commission;
               
-              wallet.availableBalance = Math.max(0, (wallet.availableBalance || 0) - netAmount);
-              wallet.lifetimeSales = Math.max(0, (wallet.lifetimeSales || 0) - orderTotal);
-              wallet.lifetimeCommission = Math.max(0, (wallet.lifetimeCommission || 0) - commission);
+              wallet.availableBalance = (wallet.availableBalance || 0) + netAmount;
+              wallet.lifetimeSales = (wallet.lifetimeSales || 0) + orderTotal;
+              wallet.lifetimeCommission = (wallet.lifetimeCommission || 0) + commission;
 
               wallet.transactions.push({
-                id: `txn-ref-${order.order_number}-${Date.now()}`,
-                type: 'REFUND',
+                id: `txn-sale-${order.order_number}-${Date.now()}`,
+                type: 'SALE',
                 amount: orderTotal,
                 orderId: order.order_number,
                 date: today,
                 status: 'COMPLETED',
-                details: `Refund for Order #${order.order_number} (reversing net credit PKR ${netAmount.toLocaleString()})`
+                details: `Gross Sale for Order #${order.order_number}`
               });
-            } else {
-              wallet.pendingBalance = Math.max(0, (wallet.pendingBalance || 0) - orderTotal);
 
               wallet.transactions.push({
-                id: `txn-ref-${order.order_number}-${Date.now()}`,
-                type: 'REFUND',
-                amount: orderTotal,
+                id: `txn-comm-${order.order_number}-${Date.now()}`,
+                type: 'COMMISSION',
+                amount: commission,
                 orderId: order.order_number,
                 date: today,
                 status: 'COMPLETED',
-                details: `Cancellation/Refund for Order #${order.order_number}`
+                details: `10% Buy Babu Commission for Order #${order.order_number}`
               });
+            }
+          }
+
+          if (newStatus === OrderStatus.CANCELLED && oldStatus !== OrderStatus.CANCELLED) {
+            const alreadyRefunded = wallet.transactions.some((t: any) => t.orderId === order.order_number && t.type === 'REFUND');
+            if (!alreadyRefunded) {
+              if (oldStatus === OrderStatus.DELIVERED) {
+                const commission = Math.round(orderTotal * 0.10);
+                const netAmount = orderTotal - commission;
+                
+                wallet.availableBalance = Math.max(0, (wallet.availableBalance || 0) - netAmount);
+                wallet.lifetimeSales = Math.max(0, (wallet.lifetimeSales || 0) - orderTotal);
+                wallet.lifetimeCommission = Math.max(0, (wallet.lifetimeCommission || 0) - commission);
+
+                wallet.transactions.push({
+                  id: `txn-ref-${order.order_number}-${Date.now()}`,
+                  type: 'REFUND',
+                  amount: orderTotal,
+                  orderId: order.order_number,
+                  date: today,
+                  status: 'COMPLETED',
+                  details: `Refund for Order #${order.order_number} (reversing net credit PKR ${netAmount.toLocaleString()})`
+                });
+              } else {
+                wallet.pendingBalance = Math.max(0, (wallet.pendingBalance || 0) - orderTotal);
+
+                wallet.transactions.push({
+                  id: `txn-ref-${order.order_number}-${Date.now()}`,
+                  type: 'REFUND',
+                  amount: orderTotal,
+                  orderId: order.order_number,
+                  date: today,
+                  status: 'COMPLETED',
+                  details: `Cancellation/Refund for Order #${order.order_number}`
+                });
+              }
             }
           }
 

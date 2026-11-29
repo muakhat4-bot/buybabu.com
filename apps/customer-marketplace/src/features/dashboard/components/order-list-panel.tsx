@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import { Button, Card, Logo } from '@villex/ui';
+import { useCustomerAuth } from '@/context/customer-auth-context';
 
 interface OrderItem {
   id: string;
@@ -105,6 +106,7 @@ const INITIAL_MOCK_ORDERS: Order[] = [
 ];
 
 export function OrderListPanel() {
+  const { session } = useCustomerAuth();
   const [orders, setOrders] = React.useState<Order[]>([]);
   const [activeInvoice, setActiveInvoice] = React.useState<Order | null>(null);
   
@@ -235,11 +237,15 @@ export function OrderListPanel() {
     
     setSubmittingReturn(true);
     try {
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+      };
+      if (session?.access_token) {
+        headers['Authorization'] = `Bearer ${session.access_token}`;
+      }
       const res = await fetch('/api/orders', {
         method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers,
         body: JSON.stringify({
           id: returnOrder.id,
           status: 'RETURN_REQUESTED',
@@ -287,7 +293,11 @@ export function OrderListPanel() {
   React.useEffect(() => {
     const fetchOrders = async () => {
       try {
-        const res = await fetch('/api/orders');
+        const headers: Record<string, string> = {};
+        if (session?.access_token) {
+          headers['Authorization'] = `Bearer ${session.access_token}`;
+        }
+        const res = await fetch('/api/orders', { headers });
         if (res.ok) {
           const data = await res.json();
           const formatted = data.map((o: any) => {
@@ -343,7 +353,7 @@ export function OrderListPanel() {
     };
 
     fetchOrders();
-  }, []);
+  }, [session?.access_token]);
 
   const getStatusColor = (status: string) => {
     switch (status) {

@@ -385,11 +385,36 @@ export default function Home() {
   }, [authIsLoading, authIsLoggedIn, authStore?.id, storeId, getValidToken]);
 
   const fetchOrders = React.useCallback(async () => {
+    if (authIsLoading || !authIsLoggedIn) return;
+
+    const currentToken = await getValidToken();
+    if (!currentToken) {
+      console.warn('fetchOrders skipped: No authenticated session available.');
+      return;
+    }
+
     try {
-      const response = await fetch('/api/orders').catch((err) => {
+      let response = await fetch('/api/orders', {
+        headers: {
+          'Authorization': `Bearer ${currentToken}`,
+        },
+      }).catch((err) => {
         console.warn('fetchOrders network error:', err);
         return null;
       });
+
+      // If token expired, attempt one safe refresh and retry
+      if (response && response.status === 401) {
+        const freshToken = await getValidToken();
+        if (freshToken && freshToken !== currentToken) {
+          response = await fetch('/api/orders', {
+            headers: {
+              'Authorization': `Bearer ${freshToken}`,
+            },
+          }).catch(() => null);
+        }
+      }
+
       if (response && response.ok) {
         const data = await response.json().catch(() => []);
         if (Array.isArray(data)) {
@@ -440,7 +465,7 @@ export default function Home() {
       console.warn('Failed to fetch vendor orders:', err);
       setOrders(INITIAL_MOCK_ORDERS);
     }
-  }, []);
+  }, [authIsLoading, authIsLoggedIn, getValidToken]);
 
   React.useEffect(() => {
     let interval: NodeJS.Timeout | null = null;
@@ -581,13 +606,20 @@ export default function Home() {
     status: Order['status'],
     extraFields?: { carrier?: string; trackingNumber?: string }
   ) => {
-    if (orderId.startsWith('VLX-')) {
+    const isMock = INITIAL_MOCK_ORDERS.some((m) => m.id === orderId);
+    if (!isMock) {
       try {
+        const currentToken = await getValidToken();
+        const headers: Record<string, string> = {
+          'Content-Type': 'application/json',
+        };
+        if (currentToken) {
+          headers['Authorization'] = `Bearer ${currentToken}`;
+        }
+
         const response = await fetch('/api/orders', {
           method: 'PUT',
-          headers: {
-            'Content-Type': 'application/json',
-          },
+          headers,
           body: JSON.stringify({
             id: orderId,
             status,

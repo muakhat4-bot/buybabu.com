@@ -4,60 +4,186 @@ import { randomUUID } from 'crypto';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+const QUERY_TIMEOUT_MS = 8000;
+
+export async function GET(request: Request) {
   try {
-    const { data: dbOrders, error } = await supabaseAdmin
-      .from('orders')
-      .select('*, order_items(*), payments(*), users(*)')
-      .order('created_at', { ascending: false });
+    // 1. Authoritative Customer Identification
+    let customerUserId: string | null = null;
+    const authHeader = request.headers.get('authorization');
 
-    if (error) throw error;
+    if (authHeader?.startsWith('Bearer ')) {
+      const token = authHeader.replace(/^Bearer\s+/i, '').trim();
+      try {
+        const { data: userData } = await supabaseAdmin.auth.getUser(token);
+        if (userData?.user?.id) {
+          customerUserId = userData.user.id;
+        }
+      } catch (authErr) {
+        console.warn('[API /api/orders GET] Auth token validation error:', authErr);
+      }
+    }
 
-    const mapped = (dbOrders || []).map((o: any) => {
-      const payment = Array.isArray(o.payments) ? o.payments[0] : o.payments;
-      const user = o.users;
+    const { searchParams } = new URL(request.url);
+    const orderNumber = searchParams.get('orderNumber') || searchParams.get('id');
+    const guestEmail = searchParams.get('email')?.toLowerCase().trim();
+    const guestPhone = searchParams.get('phone')?.trim();
+    const page = Math.max(1, parseInt(searchParams.get('page') || '1', 10));
+    const limit = Math.min(100, Math.max(1, parseInt(searchParams.get('limit') || '50', 10)));
+    const skip = (page - 1) * limit;
 
-      let payMethodStr = 'Cash on Delivery (COD)';
-      if (payment?.payment_method === PaymentMethod.EASYPAISA) payMethodStr = 'EasyPaisa';
-      if (payment?.payment_method === PaymentMethod.JAZZCASH) payMethodStr = 'JazzCash';
-      if (payment?.payment_method === 'STRIPE') payMethodStr = 'Stripe';
+    // Security Gate: Customer must either be authenticated OR provide verified guest order lookup params
+    if (!customerUserId) {
+      if (orderNumber && (guestEmail || guestPhone)) {
+        // Allow guest lookup of their specific order with verification
+      } else {
+        return NextResponse.json(
+          { error: 'Unauthorized. Please log in to view your orders.' },
+          { status: 401 }
+        );
+      }
+    }
 
-      let statusStr = 'PENDING';
-      if (o.order_status === OrderStatus.PROCESSING) statusStr = 'PROCESSING';
-      if (o.order_status === OrderStatus.SHIPPED) statusStr = 'SHIPPED';
-      if (o.order_status === OrderStatus.DELIVERED) statusStr = 'DELIVERED';
-      if (o.order_status === OrderStatus.CANCELLED) statusStr = 'CANCELLED';
+    // 2. Query Orders with Timeout Protection
+    const queryPromise = (async () => {
+      let query = supabaseAdmin
+        .from('orders')
+        .select(`
+          id,
+          order_number,
+          user_id,
+          shipping_address,
+          subtotal,
+          total_amount,
+          order_status,
+          payment_status,
+          created_at,
+          order_items (
+            id,
+            variant_id,
+            product_name,
+            variant_sku,
+            unit_price,
+            quantity,
+            subtotal,
+            status
+          ),
+          users (
+            id,
+            first_name,
+            last_name,
+            email,
+            phone
+          )
+        `)
+        .order('created_at', { ascending: false })
+        .range(skip, skip + limit - 1);
 
-      const items = o.order_items || [];
+      if (customerUserId) {
+        query = query.eq('user_id', customerUserId);
+      } else if (orderNumber) {
+        query = query.eq('order_number', orderNumber);
+      }
 
-      return {
-        id: o.order_number,
-        orderId: o.id,
-        customerName: user ? `${user.first_name} ${user.last_name}`.trim() : 'Customer',
-        customerEmail: user?.email || '',
-        customerPhone: (o.shipping_address as any)?.phone || user?.phone || '',
-        shippingAddress: (o.shipping_address as any)?.address || '',
-        date: new Date(o.created_at).toISOString().split('T')[0],
-        subtotal: Number(o.subtotal || o.total_amount),
-        total: Number(o.total_amount),
-        paymentMethod: payMethodStr,
-        status: statusStr,
-        itemsCount: items.reduce((acc: number, item: any) => acc + item.quantity, 0),
-        walletPhone: (payment?.gateway_response as any)?.phone || undefined,
-        walletTid: payment?.transaction_id || undefined,
-        items: items.map((item: any) => ({
-          id: item.variant_sku || item.variant_id,
-          name: item.product_name,
-          image: '',
-          qty: item.quantity,
-          price: Number(item.unit_price)
-        }))
-      };
-    });
+      const { data: dbOrders, error: ordersError } = await query;
+      if (ordersError) throw ordersError;
 
-    return NextResponse.json(mapped);
+      // Guest order verification check
+      let filteredOrders = dbOrders || [];
+      if (!customerUserId && orderNumber) {
+        filteredOrders = filteredOrders.filter(o => {
+          const user = o.users as any;
+          const shipping = (o.shipping_address as any) || {};
+          const emailMatch = guestEmail && (user?.email?.toLowerCase() === guestEmail || shipping?.email?.toLowerCase() === guestEmail);
+          const phoneMatch = guestPhone && (user?.phone === guestPhone || shipping?.phone === guestPhone);
+          return emailMatch || phoneMatch;
+        });
+      }
+
+      if (filteredOrders.length === 0) {
+        return [];
+      }
+
+      // 3. Parallel Batch Fetch for Payments (eliminates PGRST200 foreign key issue)
+      const orderIds = filteredOrders.map(o => o.id);
+      const { data: dbPayments, error: paymentsError } = await supabaseAdmin
+        .from('payments')
+        .select('order_id, payment_method, amount, status, transaction_id, gateway_response')
+        .in('order_id', orderIds);
+
+      if (paymentsError) {
+        console.warn('[API /api/orders GET] Payments fetch warning:', paymentsError.message);
+      }
+
+      const paymentsMap = new Map<string, any>();
+      (dbPayments || []).forEach((p: any) => {
+        if (p.order_id && !paymentsMap.has(p.order_id)) {
+          paymentsMap.set(p.order_id, p);
+        }
+      });
+
+      // 4. Map to Standard Response Contract
+      return filteredOrders.map((o: any) => {
+        const payment = paymentsMap.get(o.id);
+        const user = o.users;
+
+        let payMethodStr = 'Cash on Delivery (COD)';
+        if (payment?.payment_method === PaymentMethod.EASYPAISA) payMethodStr = 'EasyPaisa';
+        if (payment?.payment_method === PaymentMethod.JAZZCASH) payMethodStr = 'JazzCash';
+        if (payment?.payment_method === 'STRIPE') payMethodStr = 'Stripe';
+
+        let statusStr = 'PENDING';
+        if (o.order_status === OrderStatus.PROCESSING) statusStr = 'PROCESSING';
+        if (o.order_status === OrderStatus.SHIPPED) statusStr = 'SHIPPED';
+        if (o.order_status === OrderStatus.DELIVERED) statusStr = 'DELIVERED';
+        if (o.order_status === OrderStatus.CANCELLED) statusStr = 'CANCELLED';
+
+        const items = o.order_items || [];
+
+        return {
+          id: o.order_number,
+          orderId: o.id,
+          customerName: user ? `${user.first_name} ${user.last_name}`.trim() : 'Customer',
+          customerEmail: user?.email || '',
+          customerPhone: (o.shipping_address as any)?.phone || user?.phone || '',
+          shippingAddress: (o.shipping_address as any)?.address || '',
+          date: new Date(o.created_at).toISOString().split('T')[0],
+          subtotal: Number(o.subtotal || o.total_amount),
+          total: Number(o.total_amount),
+          paymentMethod: payMethodStr,
+          status: statusStr,
+          itemsCount: items.reduce((acc: number, item: any) => acc + item.quantity, 0),
+          walletPhone: (payment?.gateway_response as any)?.phone || undefined,
+          walletTid: payment?.transaction_id || undefined,
+          items: items.map((item: any) => ({
+            id: item.variant_sku || item.variant_id,
+            name: item.product_name,
+            image: '',
+            qty: item.quantity,
+            price: Number(item.unit_price)
+          }))
+        };
+      });
+    })();
+
+    const timeoutPromise = new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error('DATABASE_TIMEOUT')), QUERY_TIMEOUT_MS)
+    );
+
+    const result = await Promise.race([queryPromise, timeoutPromise]);
+    return NextResponse.json(result);
   } catch (err: any) {
-    return NextResponse.json({ error: err.message }, { status: 500 });
+    console.error('[API /api/orders GET] Internal error:', err?.message || err);
+    if (err?.message === 'DATABASE_TIMEOUT') {
+      return NextResponse.json(
+        { error: 'Order request timed out. Please try again.' },
+        { status: 504 }
+      );
+    }
+    return NextResponse.json(
+      { error: 'Internal server error' },
+      { status: 500 }
+    );
   }
 }
 
@@ -494,12 +620,31 @@ export async function POST(request: Request) {
 
 export async function PUT(request: Request) {
   try {
+    let customerUserId: string | null = null;
+    const authHeader = request.headers.get('authorization');
+
+    if (authHeader?.startsWith('Bearer ')) {
+      const token = authHeader.replace(/^Bearer\s+/i, '').trim();
+      try {
+        const { data: userData } = await supabaseAdmin.auth.getUser(token);
+        if (userData?.user?.id) {
+          customerUserId = userData.user.id;
+        }
+      } catch (authErr) {
+        console.warn('[Customer API /api/orders PUT] Auth token validation error:', authErr);
+      }
+    }
+
     const body = await request.json();
+
+    if (!body?.id || typeof body.id !== 'string') {
+      return NextResponse.json({ success: false, error: 'Missing order identifier' }, { status: 400 });
+    }
 
     const { data: order, error: orderError } = await supabaseAdmin
       .from('orders')
-      .select('*, order_items(*)')
-      .eq('order_number', body.id)
+      .select('*, order_items(*), users(id, email, phone)')
+      .or(`order_number.eq.${body.id},id.eq.${body.id}`)
       .maybeSingle();
 
     if (orderError) throw orderError;
@@ -507,14 +652,40 @@ export async function PUT(request: Request) {
       return NextResponse.json({ success: false, error: 'Order not found' }, { status: 404 });
     }
 
-    let nextStatus = order.order_status;
-    if (body.status === 'PROCESSING') nextStatus = OrderStatus.PROCESSING;
-    if (body.status === 'SHIPPED') nextStatus = OrderStatus.SHIPPED;
-    if (body.status === 'DELIVERED') nextStatus = OrderStatus.DELIVERED;
-    if (body.status === 'CANCELLED') nextStatus = OrderStatus.CANCELLED;
+    // Customer ownership verification
+    if (customerUserId) {
+      if (order.user_id !== customerUserId) {
+        return NextResponse.json({ success: false, error: 'Forbidden: You do not own this order' }, { status: 403 });
+      }
+    } else {
+      // Guest verification
+      const guestEmail = body.email?.toLowerCase().trim();
+      const guestPhone = body.phone?.trim();
+      const user = order.users as any;
+      const shipping = (order.shipping_address as any) || {};
+      const emailMatch = guestEmail && (user?.email?.toLowerCase() === guestEmail || shipping?.email?.toLowerCase() === guestEmail);
+      const phoneMatch = guestPhone && (user?.phone === guestPhone || shipping?.phone === guestPhone);
 
-    // Idempotent cancellation and stock restoration
-    if (nextStatus === OrderStatus.CANCELLED && order.order_status !== OrderStatus.CANCELLED) {
+      if (!emailMatch && !phoneMatch) {
+        return NextResponse.json(
+          { success: false, error: 'Unauthorized: Authentication required to update order' },
+          { status: 401 }
+        );
+      }
+    }
+
+    const requestedStatus = String(body.status || '').toUpperCase().trim();
+
+    // Customer status transition rules: customers can only cancel pending orders or request return on delivered orders
+    if (requestedStatus === 'CANCELLED' || requestedStatus === 'CANCEL') {
+      if (order.order_status !== OrderStatus.PENDING && order.order_status !== OrderStatus.PROCESSING) {
+        return NextResponse.json(
+          { success: false, error: 'Cannot cancel an order that is already shipped or delivered' },
+          { status: 400 }
+        );
+      }
+
+      // Idempotent cancellation and stock restoration
       const items = order.order_items || [];
       for (const item of items) {
         if (item.variant_id) {
@@ -536,23 +707,40 @@ export async function PUT(request: Request) {
           }
         }
       }
+
+      const { error: updateOrderError } = await supabaseAdmin
+        .from('orders')
+        .update({ order_status: OrderStatus.CANCELLED })
+        .eq('id', order.id);
+
+      if (updateOrderError) throw updateOrderError;
+
+      const { error: updateItemsError } = await supabaseAdmin
+        .from('order_items')
+        .update({ status: OrderStatus.CANCELLED })
+        .eq('order_id', order.id);
+
+      if (updateItemsError) throw updateItemsError;
+
+      return NextResponse.json({ success: true, status: 'CANCELLED' });
     }
 
-    const { error: updateOrderError } = await supabaseAdmin
-      .from('orders')
-      .update({ order_status: nextStatus })
-      .eq('id', order.id);
+    if (requestedStatus === 'RETURN_REQUESTED') {
+      if (order.order_status !== OrderStatus.DELIVERED) {
+        return NextResponse.json(
+          { success: false, error: 'Returns can only be requested for delivered orders' },
+          { status: 400 }
+        );
+      }
 
-    if (updateOrderError) throw updateOrderError;
+      // Customer return request acknowledged
+      return NextResponse.json({ success: true, status: 'RETURN_REQUESTED' });
+    }
 
-    const { error: updateItemsError } = await supabaseAdmin
-      .from('order_items')
-      .update({ status: nextStatus })
-      .eq('order_id', order.id);
-
-    if (updateItemsError) throw updateItemsError;
-
-    return NextResponse.json({ success: true, status: nextStatus });
+    return NextResponse.json(
+      { success: false, error: 'Unauthorized action: Customers cannot change operational order status' },
+      { status: 403 }
+    );
   } catch (err: any) {
     return NextResponse.json({ success: false, error: err.message }, { status: 400 });
   }

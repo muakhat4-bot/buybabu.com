@@ -43,7 +43,48 @@
     "proxy-addr": "^2.0.8",
     "body-parser": "^2.4.0",
     "sharp": "^0.35.5",
-    "minimatch": "^3.1.5"
+    "minimatch": "^3.1.5",
+    "@jest/reporters": {
+      "glob": "^14.0.6",
+      "minimatch": {
+        ".": "^11.0.9",
+        "brace-expansion": "^5.1.0"
+      }
+    },
+    "@nestjs/cli": {
+      "glob": "^14.0.6",
+      "minimatch": {
+        ".": "^11.0.9",
+        "brace-expansion": "^5.1.0"
+      }
+    },
+    "@typescript-eslint/typescript-estree": {
+      "minimatch": {
+        ".": "^11.0.9",
+        "brace-expansion": "^5.1.0"
+      }
+    },
+    "jest-config": {
+      "glob": "^14.0.6",
+      "minimatch": {
+        ".": "^11.0.9",
+        "brace-expansion": "^5.1.0"
+      }
+    },
+    "jest-runtime": {
+      "glob": "^14.0.6",
+      "minimatch": {
+        ".": "^11.0.9",
+        "brace-expansion": "^5.1.0"
+      }
+    },
+    "test-exclude": {
+      "glob": "^14.0.6",
+      "minimatch": {
+        ".": "^11.0.9",
+        "brace-expansion": "^5.1.0"
+      }
+    }
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.110.0",
