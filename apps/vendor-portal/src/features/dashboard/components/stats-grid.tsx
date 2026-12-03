@@ -1,20 +1,37 @@
 import * as React from 'react';
 import { Card, CardContent } from '@villex/ui';
 
+export interface StatTrend {
+  label: string;
+  tone: 'positive' | 'negative' | 'neutral';
+}
+
 interface StatsGridProps {
   totalRevenue: number;
   totalOrders: number;
   averageOrderValue: number;
   conversionRate: number;
+  revenueTrend?: StatTrend;
+  ordersTrend?: StatTrend;
+  aovTrend?: StatTrend;
 }
 
-export function StatsGrid({ totalRevenue, totalOrders, averageOrderValue, conversionRate }: StatsGridProps) {
+const NEUTRAL_TREND: StatTrend = { label: '0%', tone: 'neutral' };
+
+export function StatsGrid({
+  totalRevenue,
+  totalOrders,
+  averageOrderValue,
+  conversionRate,
+  revenueTrend = NEUTRAL_TREND,
+  ordersTrend = NEUTRAL_TREND,
+  aovTrend = NEUTRAL_TREND,
+}: StatsGridProps) {
   const stats = [
     {
       title: 'Total Revenue',
       value: `PKR ${totalRevenue.toLocaleString()}`,
-      change: '+14.2%',
-      isPositive: true,
+      trend: revenueTrend,
       timeframe: 'vs last month',
       icon: (
         <svg className="w-5 h-5 text-emerald-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -25,8 +42,7 @@ export function StatsGrid({ totalRevenue, totalOrders, averageOrderValue, conver
     {
       title: 'Total Orders',
       value: totalOrders.toLocaleString(),
-      change: '+8.5%',
-      isPositive: true,
+      trend: ordersTrend,
       timeframe: 'vs last month',
       icon: (
         <svg className="w-5 h-5 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -37,8 +53,7 @@ export function StatsGrid({ totalRevenue, totalOrders, averageOrderValue, conver
     {
       title: 'Average Order Value',
       value: `PKR ${averageOrderValue.toLocaleString()}`,
-      change: '-2.1%',
-      isPositive: false,
+      trend: aovTrend,
       timeframe: 'vs last month',
       icon: (
         <svg className="w-5 h-5 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -49,9 +64,8 @@ export function StatsGrid({ totalRevenue, totalOrders, averageOrderValue, conver
     {
       title: 'Conversion Rate',
       value: `${conversionRate.toFixed(2)}%`,
-      change: '+0.6%',
-      isPositive: true,
-      timeframe: 'vs last month',
+      trend: NEUTRAL_TREND,
+      timeframe: 'Storefront analytics',
       icon: (
         <svg className="w-5 h-5 text-purple-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
@@ -63,37 +77,42 @@ export function StatsGrid({ totalRevenue, totalOrders, averageOrderValue, conver
 
   return (
     <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
-      {stats.map((stat, i) => (
-        <Card key={i} className="overflow-hidden border-border bg-card/50 backdrop-blur-md">
-          <CardContent className="p-6">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                {stat.title}
-              </span>
-              <div className="p-2 bg-secondary/50 rounded-xl border border-border/60">
-                {stat.icon}
-              </div>
-            </div>
-            <div className="mt-4 flex flex-col justify-end">
-              <span className="text-2xl font-black tracking-tight text-foreground">
-                {stat.value}
-              </span>
-              <div className="mt-2 flex items-center space-x-1.5">
-                <span className={`inline-flex items-center text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full ${
-                  stat.isPositive
-                    ? 'bg-emerald-500/10 text-emerald-500 border border-emerald-500/20'
-                    : 'bg-destructive/10 text-destructive border border-destructive/20'
-                }`}>
-                  {stat.change}
+      {stats.map((stat, i) => {
+        const badgeClasses =
+          stat.trend.tone === 'positive'
+            ? 'bg-emerald-500/10 text-emerald-500 border border-emerald-500/20'
+            : stat.trend.tone === 'negative'
+              ? 'bg-destructive/10 text-destructive border border-destructive/20'
+              : 'bg-secondary/60 text-muted-foreground border border-border/80';
+
+        return (
+          <Card key={i} className="overflow-hidden border-border bg-card/50 backdrop-blur-md">
+            <CardContent className="p-6">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                  {stat.title}
                 </span>
-                <span className="text-[10px] text-muted-foreground font-semibold">
-                  {stat.timeframe}
-                </span>
+                <div className="p-2 bg-secondary/50 rounded-xl border border-border/60">
+                  {stat.icon}
+                </div>
               </div>
-            </div>
-          </CardContent>
-        </Card>
-      ))}
+              <div className="mt-4 flex flex-col justify-end">
+                <span className="text-2xl font-black tracking-tight text-foreground">
+                  {stat.value}
+                </span>
+                <div className="mt-2 flex items-center space-x-1.5">
+                  <span className={`inline-flex items-center text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full ${badgeClasses}`}>
+                    {stat.trend.label}
+                  </span>
+                  <span className="text-[10px] text-muted-foreground font-semibold">
+                    {stat.timeframe}
+                  </span>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        );
+      })}
     </div>
   );
 }

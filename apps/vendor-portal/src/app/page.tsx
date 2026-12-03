@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import { SidebarNav } from '../features/dashboard/components/sidebar-nav';
-import { StatsGrid } from '../features/dashboard/components/stats-grid';
+import { StatsGrid, StatTrend } from '../features/dashboard/components/stats-grid';
 import { RevenueChart } from '../features/dashboard/components/revenue-chart';
 import { OrdersTable, Order } from '../features/dashboard/components/orders-table';
 import { InventoryList, Product } from '../features/dashboard/components/inventory-list';
@@ -44,90 +44,6 @@ interface RegisteredVendor {
   lastName: string;
 }
 
-
-const INITIAL_MOCK_ORDERS: Order[] = [
-  {
-    id: '#VLX-ORD-5192',
-    customerName: 'Sarah Khan',
-    customerPhone: '0321-9876543',
-    shippingAddress: 'House 14A, Street 3, F-8/2, Islamabad',
-    date: '2026-06-14',
-    total: 15500,
-    paymentMethod: 'Card',
-    status: 'PROCESSING',
-    itemsCount: 1,
-    items: [{ name: 'ElectroPulse SoundBlast Wireless Speaker', qty: 1, price: 15500 }],
-  },
-  {
-    id: '#VLX-ORD-5193',
-    customerName: 'Muhammad Ahmed',
-    customerPhone: '0333-8765432',
-    shippingAddress: 'Apartment 4B, Askari 11, Lahore',
-    date: '2026-06-13',
-    total: 9600,
-    paymentMethod: 'COD',
-    status: 'SHIPPED',
-    itemsCount: 2,
-    items: [{ name: 'VoltCharge 100W GaN Fast Charger', qty: 2, price: 4800 }],
-    carrier: 'Leopards Express',
-    trackingNumber: 'VLX-TRK-983021820',
-  },
-  {
-    id: '#VLX-ORD-5194',
-    customerName: 'Zainab Bibi',
-    customerPhone: '0300-7654321',
-    shippingAddress: 'Plot 182, Block 3, PECHS, Karachi',
-    date: '2026-06-12',
-    total: 12500,
-    paymentMethod: 'Card',
-    status: 'PROCESSING',
-    itemsCount: 1,
-    items: [{ name: 'ApexPro Wired Mechanical Keyboard', qty: 1, price: 12500 }],
-  },
-  {
-    id: '#VLX-ORD-5195',
-    customerName: 'Bilal Mustafa',
-    customerPhone: '0312-3456789',
-    shippingAddress: 'House 55, Sector D, Askari 14, Rawalpindi',
-    date: '2026-06-11',
-    total: 6500,
-    paymentMethod: 'COD',
-    status: 'CANCELLED',
-    itemsCount: 1,
-    items: [{ name: 'NebulaRGB Gaming Mouse', qty: 1, price: 6500 }],
-  },
-  {
-    id: '#VLX-ORD-5196',
-    customerName: 'Ayesha Malik',
-    customerPhone: '0345-1234567',
-    shippingAddress: 'House 19, Phase 5, DHA, Lahore',
-    date: '2026-06-10',
-    total: 21300,
-    paymentMethod: 'Card',
-    status: 'DELIVERED',
-    itemsCount: 3,
-    items: [
-      { name: 'VoltCharge 100W GaN Fast Charger', qty: 1, price: 4800 },
-      { name: 'Lumina Desk LED Smart Lamp', qty: 1, price: 8900 },
-      { name: 'NebulaRGB Gaming Mouse', qty: 1, price: 6500 }
-    ],
-    carrier: 'TCS Courier',
-    trackingNumber: 'VLX-TRK-108291023',
-  },
-  {
-    id: '#VLX-ORD-5197',
-    customerName: 'Hamza Yusuf',
-    customerPhone: '0322-1122334',
-    shippingAddress: 'House 90, Street 12, Sector I-8/4, Islamabad',
-    date: '2026-06-09',
-    total: 8900,
-    paymentMethod: 'Card',
-    status: 'RETURN_REQUESTED',
-    itemsCount: 1,
-    items: [{ name: 'Lumina Desk LED Smart Lamp', qty: 1, price: 8900 }],
-    returnReason: 'Smart lamp connectivity keeps dropping out and light flickers frequently.',
-  },
-];
 
 const INITIAL_MOCK_NOTIFICATIONS: AlertNotification[] = [
   {
@@ -195,10 +111,9 @@ export default function Home() {
   const [isStoreOnline, setIsStoreOnline] = React.useState<boolean>(true);
   const [isMobileOpen, setIsMobileOpen] = React.useState<boolean>(false);
 
-  const isDemoUser = authStore ? authStore.id === '#VLX-MER-089' : true;
-  const storeName = authStore ? authStore.storeName : 'ElectroPulse Store';
-  const storeId = authStore ? authStore.id : '#VLX-MER-089';
-  const ownerName = authUser ? `${authUser.firstName} ${authUser.lastName}` : 'Ehsan Paracha';
+  const storeName = authStore ? authStore.storeName : 'My Store';
+  const storeId = authStore ? authStore.id : '';
+  const ownerName = authUser ? `${authUser.firstName} ${authUser.lastName}` : 'Vendor';
   const vendorEmail = authUser ? authUser.email : '';
   const vendorRole = authUser ? authUser.role : 'Store Manager';
 
@@ -348,7 +263,8 @@ export default function Home() {
       return;
     }
 
-    const queryStoreId = authStore?.id || storeId || '#VLX-MER-089';
+    const queryStoreId = authStore?.id || storeId;
+    if (!queryStoreId) return;
     try {
       let response = await fetch(`/api/products?storeId=${encodeURIComponent(queryStoreId)}`, {
         headers: {
@@ -436,7 +352,7 @@ export default function Home() {
             returnReason: o.returnReason,
           }));
           
-          setOrders([...formatted, ...INITIAL_MOCK_ORDERS]);
+          setOrders(formatted);
 
           // Generate automatic warning alerts for PENDING orders
           const pendingOrders = formatted.filter((o: any) => o.status === 'PENDING');
@@ -456,14 +372,14 @@ export default function Home() {
             });
           }
         } else {
-          setOrders(INITIAL_MOCK_ORDERS);
+          setOrders([]);
         }
       } else {
-        setOrders(INITIAL_MOCK_ORDERS);
+        setOrders([]);
       }
     } catch (err) {
       console.warn('Failed to fetch vendor orders:', err);
-      setOrders(INITIAL_MOCK_ORDERS);
+      setOrders([]);
     }
   }, [authIsLoading, authIsLoggedIn, getValidToken]);
 
@@ -573,15 +489,62 @@ export default function Home() {
     }
   }, []);
 
-  // Dynamic state calculations
-  const baseRevenue = isDemoUser ? 1205000 : 0;
-  const totalRevenue = baseRevenue + orders
-    .filter((o) => ['SHIPPED', 'DELIVERED', 'RETURNED', 'REFUNDED'].includes(o.status))
-    .reduce((sum, o) => sum + o.total, 0) - refundedAmount;
+  // Real KPI calculations strictly from fetched vendor orders
+  const revenueOrders = orders.filter((o) => !['CANCELLED', 'REFUNDED'].includes(o.status));
+  const totalRevenue = Math.max(
+    0,
+    revenueOrders.reduce((sum, o) => sum + Number(o.total || 0), 0) - refundedAmount
+  );
 
-  const totalOrders = (isDemoUser ? 1830 : 0) + orders.filter((o) => o.status !== 'CANCELLED').length;
+  const nonCancelledOrders = orders.filter((o) => o.status !== 'CANCELLED');
+  const totalOrders = nonCancelledOrders.length;
   const averageOrderValue = totalOrders > 0 ? Math.round(totalRevenue / totalOrders) : 0;
-  const conversionRate = isDemoUser ? 3.42 : 0.0;
+  const conversionRate = 0;
+
+  // Period-over-period (last 30d vs prior 30d) trend helper
+  const { revenueTrend, ordersTrend, aovTrend } = React.useMemo(() => {
+    const computeTrend = (curr: number, prev: number): StatTrend => {
+      if (prev <= 0) return { label: '0%', tone: 'neutral' };
+      const pct = ((curr - prev) / prev) * 100;
+      const rounded = `${pct >= 0 ? '+' : ''}${pct.toFixed(1)}%`;
+      return {
+        label: rounded,
+        tone: pct > 0 ? 'positive' : pct < 0 ? 'negative' : 'neutral',
+      };
+    };
+
+    const nowMs = Date.now();
+    const dayMs = 86400000;
+    const currStart = nowMs - 30 * dayMs;
+    const prevStart = nowMs - 60 * dayMs;
+
+    let currRev = 0;
+    let prevRev = 0;
+    let currOrd = 0;
+    let prevOrd = 0;
+
+    for (const o of nonCancelledOrders) {
+      const ts = new Date(`${String(o.date || '').slice(0, 10)}T00:00:00`).getTime();
+      if (Number.isNaN(ts)) continue;
+      const isRev = o.status !== 'REFUNDED';
+      if (ts >= currStart) {
+        currOrd += 1;
+        if (isRev) currRev += Number(o.total || 0);
+      } else if (ts >= prevStart && ts < currStart) {
+        prevOrd += 1;
+        if (isRev) prevRev += Number(o.total || 0);
+      }
+    }
+
+    const currAov = currOrd > 0 ? currRev / currOrd : 0;
+    const prevAov = prevOrd > 0 ? prevRev / prevOrd : 0;
+
+    return {
+      revenueTrend: computeTrend(currRev, prevRev),
+      ordersTrend: computeTrend(currOrd, prevOrd),
+      aovTrend: computeTrend(currAov, prevAov),
+    };
+  }, [nonCancelledOrders]);
 
   const unreadNotificationsCount = notifications.filter((n) => !n.read).length;
 
@@ -606,46 +569,34 @@ export default function Home() {
     status: Order['status'],
     extraFields?: { carrier?: string; trackingNumber?: string }
   ) => {
-    const isMock = INITIAL_MOCK_ORDERS.some((m) => m.id === orderId);
-    if (!isMock) {
-      try {
-        const currentToken = await getValidToken();
-        const headers: Record<string, string> = {
-          'Content-Type': 'application/json',
-        };
-        if (currentToken) {
-          headers['Authorization'] = `Bearer ${currentToken}`;
-        }
-
-        const response = await fetch('/api/orders', {
-          method: 'PUT',
-          headers,
-          body: JSON.stringify({
-            id: orderId,
-            status,
-            ...extraFields,
-          }),
-        });
-
-        if (response.ok) {
-          fetchOrders();
-          fetchWallet();
-          return true;
-        }
-      } catch (err) {
-        console.error('Failed to update live order status:', err);
+    try {
+      const currentToken = await getValidToken();
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+      };
+      if (currentToken) {
+        headers['Authorization'] = `Bearer ${currentToken}`;
       }
-      return false;
-    } else {
-      setOrders((prev) =>
-        prev.map((o) =>
-          o.id === orderId
-            ? { ...o, status, ...(extraFields || {}) }
-            : o
-        )
-      );
-      return true;
+
+      const response = await fetch('/api/orders', {
+        method: 'PUT',
+        headers,
+        body: JSON.stringify({
+          id: orderId,
+          status,
+          ...extraFields,
+        }),
+      });
+
+      if (response.ok) {
+        fetchOrders();
+        fetchWallet();
+        return true;
+      }
+    } catch (err) {
+      console.error('Failed to update live order status:', err);
     }
+    return false;
   };
 
   // Callback to process fulfillment packing slip
@@ -1034,8 +985,8 @@ export default function Home() {
         return;
       }
 
-      const currentStoreId = authStore?.id || storeId || '#VLX-MER-089';
-      const currentStoreName = authStore?.storeName || storeName || 'ElectroPulse Store';
+      const currentStoreId = authStore?.id || storeId;
+      const currentStoreName = authStore?.storeName || storeName;
 
       let response = await fetch('/api/products', {
         method: 'POST',
@@ -1694,13 +1645,16 @@ export default function Home() {
                 totalOrders={totalOrders}
                 averageOrderValue={averageOrderValue}
                 conversionRate={conversionRate}
+                revenueTrend={revenueTrend}
+                ordersTrend={ordersTrend}
+                aovTrend={aovTrend}
               />
 
               {/* Main dashboard content grids */}
               <div className="grid gap-6 grid-cols-1 lg:grid-cols-6">
                 {/* Sales Chart */}
                 <div className="lg:col-span-4">
-                  <RevenueChart totalRevenue={totalRevenue} isDemoUser={isDemoUser} storeName={storeName} />
+                  <RevenueChart orders={orders} storeName={storeName} />
                 </div>
 
                 {/* Notifications Panel side list */}

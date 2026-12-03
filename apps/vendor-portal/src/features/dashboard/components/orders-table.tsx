@@ -210,7 +210,7 @@ export function OrdersTable({
               {filteredOrders.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="py-12 text-center text-muted-foreground font-bold">
-                    No orders matching criteria.
+                    {orders.length === 0 ? 'No orders yet' : 'No orders matching criteria.'}
                   </td>
                 </tr>
               ) : (

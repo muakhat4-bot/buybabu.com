@@ -66,10 +66,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
 
     let defaultStore: MockStoreInfo = {
-      id: meta.storeId || '#VLX-MER-089',
+      id: meta.storeId || '',
       ownerId: authUser.id,
-      storeName: meta.storeName || 'ElectroPulse Store',
-      storeSlug: (meta.storeName || 'ElectroPulse Store').toLowerCase().replace(/\s+/g, '-'),
+      storeName: meta.storeName || 'My Store',
+      storeSlug: (meta.storeName || 'my-store').toLowerCase().replace(/\s+/g, '-'),
       supportEmail: authUser.email || '',
       supportPhone: '',
       status: 'ACTIVE'
