@@ -15,11 +15,11 @@ export function getAdminSecret(): string {
   if (envSecret && envSecret.trim().length >= 16) {
     return envSecret.trim();
   }
+  // Deterministic cross-runtime fallback (Edge middleware + Node API routes) when ADMIN_SECRET_KEY is unset
+  const fallbackSeed = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.ADMIN_PASSWORD || 'villex-admin-fallback-secret-key';
   if (!ephemeralSecret) {
-    const arr = new Uint8Array(32);
-    globalThis.crypto.getRandomValues(arr);
-    ephemeralSecret = Array.from(arr).map(b => b.toString(16).padStart(2, '0')).join('');
-    console.warn('[SECURITY WARNING] ADMIN_SECRET_KEY environment variable is not configured. Generated ephemeral in-memory secret.');
+    ephemeralSecret = `bb-admin-${fallbackSeed}`;
+    console.warn('[SECURITY WARNING] ADMIN_SECRET_KEY environment variable is not configured. Using deterministic fallback secret.');
   }
   return ephemeralSecret;
 }
