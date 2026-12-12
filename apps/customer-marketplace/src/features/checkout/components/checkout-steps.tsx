@@ -65,28 +65,7 @@ export function CheckoutSteps({
   walletTid,
   setWalletTid,
 }: CheckoutStepsProps) {
-  const savedAddresses: Address[] = [
-    {
-      id: 'addr-1',
-      label: 'Home (Default)',
-      name: 'Zayn Ali',
-      street: 'House 412, Sector F-11',
-      city: 'Islamabad',
-      zip: '44000',
-      country: 'Pakistan',
-      phone: '+92 300 1234567',
-    },
-    {
-      id: 'addr-2',
-      label: 'Office',
-      name: 'Zayn Ali',
-      street: 'TechHub Space, 3rd Floor, Plaza 9',
-      city: 'Islamabad',
-      zip: '44000',
-      country: 'Pakistan',
-      phone: '+92 300 7654321',
-    },
-  ];
+  const savedAddresses: Address[] = [];
 
   const handleCardNumberChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const value = e.target.value.replace(/\D/g, '');
@@ -153,8 +132,7 @@ export function CheckoutSteps({
           </div>
         ) : (
           <div className="text-xs md:text-sm space-y-1 text-muted-foreground">
-            <p>Logged in as: <strong className="text-foreground">Zayn Ali</strong></p>
-            <p>Email: <span className="font-semibold text-foreground/80">zayn.ali@buybabu.com</span></p>
+            <p>Checking out with your BuyBabu account</p>
           </div>
         )}
       </Card>

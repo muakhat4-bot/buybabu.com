@@ -110,11 +110,9 @@ export default function CheckoutPage() {
     setSubmitting(true);
 
     const generatedId = `VLX-${Math.floor(100000 + Math.random() * 900000)}-${paymentMethod.toUpperCase()}`;
-    const customerName = isGuest ? guestAddress.name : 'Zayn Ali';
-    const customerPhone = isGuest ? guestAddress.phone : '+92 300 1234567';
-    const shippingAddress = isGuest
-      ? `${guestAddress.street}, ${guestAddress.city}, ${guestAddress.zip}`
-      : 'House 412, Sector F-11, Islamabad';
+    const customerName = guestAddress.name.trim();
+    const customerPhone = guestAddress.phone.trim();
+    const shippingAddress = `${guestAddress.street.trim()}, ${guestAddress.city.trim()}, ${guestAddress.zip.trim()}`;
 
     const dateOptions: Intl.DateTimeFormatOptions = { year: 'numeric', month: 'long', day: '2-digit' };
     const dateStr = new Date().toLocaleDateString('en-US', dateOptions);
@@ -211,15 +209,15 @@ export default function CheckoutPage() {
               <p className="text-sm text-muted-foreground leading-relaxed">
                 {confirmedPaymentMethod === 'wallet' ? (
                   <>
-                    Thank you Zayn! Your order has been placed. Your payment is currently <strong className="text-amber-500 font-extrabold uppercase">Pending Verification</strong>. The vendor will confirm the receipt of the amount and approve the order to deliver shortly.
+                    Thank you! Your order has been placed. Your payment is currently <strong className="text-amber-500 font-extrabold uppercase">Pending Verification</strong>. The vendor will confirm the receipt of the amount and approve the order to deliver shortly.
                   </>
                 ) : confirmedPaymentMethod === 'cod' ? (
                   <>
-                    Thank you Zayn! Your Cash on Delivery order is registered. Please verify your contact details so the vendor can dispatch your shipment.
+                    Thank you! Your Cash on Delivery order is registered. Please verify your contact details so the vendor can dispatch your shipment.
                   </>
                 ) : (
                   <>
-                    Thank you Zayn! Your credit card payment has been successfully secured under Buy Babu Escrow. The merchant has been notified to ship your parcel.
+                    Thank you! Your credit card payment has been successfully secured under Buy Babu Escrow. The merchant has been notified to ship your parcel.
                   </>
                 )}
               </p>

@@ -24,55 +24,9 @@ interface ReviewHistoryItem {
 export function ReviewsPanel() {
   const [activeSubTab, setActiveSubTab] = React.useState<'pending' | 'history'>('pending');
 
-  const [pendingReviews, setPendingReviews] = React.useState<PendingReviewItem[]>([
-    {
-      id: 'pr-1',
-      name: 'Sony WH-1000XM5 ANC Headset',
-      image: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=150&auto=format&fit=crop&q=80',
-      purchaseDate: 'June 14, 2026',
-      vendorName: 'ElectroPulse Store',
-    },
-    {
-      id: 'pr-2',
-      name: 'Mechanical Backlit Keyboard G-PRO',
-      image: 'https://images.unsplash.com/photo-1587829741301-dc798b83add3?w=150&auto=format&fit=crop&q=80',
-      purchaseDate: 'June 14, 2026',
-      vendorName: 'ElectroPulse Store',
-    },
-  ]);
+  const [pendingReviews, setPendingReviews] = React.useState<PendingReviewItem[]>([]);
 
-  React.useEffect(() => {
-    const fetchVendors = async () => {
-      try {
-        const response = await fetch('/api/vendors');
-        const vendors = await response.json();
-        if (vendors && vendors.length > 0) {
-          const activeVendor = vendors.find((v: { status: string; storeName: string }) => v.status === 'ACTIVE') || vendors[0];
-          setPendingReviews((prev) =>
-            prev.map((item) => ({
-              ...item,
-              vendorName: activeVendor.storeName,
-            }))
-          );
-        }
-      } catch (err) {
-        console.error('Failed to update store name in reviews:', err);
-      }
-    };
-    fetchVendors();
-  }, []);
-
-  const [reviewHistory, setReviewHistory] = React.useState<ReviewHistoryItem[]>([
-    {
-      id: 'rev-1',
-      productName: 'Buy Babu Custom Sneakers Red-Pro',
-      productImage: 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=150&auto=format&fit=crop&q=80',
-      rating: 5,
-      comment: 'Extremely comfortable fit, and the red shade looks even cleaner in person! Delivery was super fast within 24 hours in Islamabad. Recommended!',
-      date: 'June 05, 2026',
-      vendorResponse: 'Thank you Zayn for shopping with us! We take pride in fast deliveries and premium designs. Wear them in good health!',
-    },
-  ]);
+  const [reviewHistory, setReviewHistory] = React.useState<ReviewHistoryItem[]>([]);
 
   // Review Form state
   const [selectedItem, setSelectedItem] = React.useState<PendingReviewItem | null>(null);

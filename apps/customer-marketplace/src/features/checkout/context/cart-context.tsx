@@ -29,75 +29,39 @@ interface CartContextType {
 
 const CartContext = React.createContext<CartContextType | undefined>(undefined);
 
-const DEFAULT_CART: CartItem[] = [
-  {
-    id: 'p-1',
-    name: 'Sony WH-1000XM5 ANC Headset',
-    price: 68900,
-    quantity: 1,
-    image: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=150&auto=format&fit=crop&q=80',
-    brand: 'Sony',
-    spec: 'Silver / Noise Cancelling',
-    stockCount: 3,
-  },
-  {
-    id: 'p-2',
-    name: 'Mechanical Backlit Keyboard G-PRO',
-    price: 12500,
-    quantity: 1,
-    image: 'https://images.unsplash.com/photo-1587829741301-dc798b83add3?w=150&auto=format&fit=crop&q=80',
-    brand: 'Logitech',
-    spec: 'Blue Switches / RGB',
-    stockCount: 5,
-  },
-];
-
-const DEFAULT_SAVED: CartItem[] = [
-  {
-    id: 'p-3',
-    name: 'Ultralight Ergo Wireless Gaming Mouse',
-    price: 8900,
-    quantity: 1,
-    image: 'https://images.unsplash.com/photo-1615663245857-ac93bb7c39e7?w=150&auto=format&fit=crop&q=80',
-    brand: 'Razer',
-    spec: 'Matte White',
-    stockCount: 12,
-  },
-];
-
 export function CartProvider({ children }: { children: React.ReactNode }) {
   const [cartItems, setCartItems] = React.useState<CartItem[]>([]);
   const [savedItems, setSavedItems] = React.useState<CartItem[]>([]);
   const [isCartOpen, setIsCartOpen] = React.useState(false);
   const [isMounted, setIsMounted] = React.useState(false);
 
-  // Load from localStorage on mount
+  // Load from localStorage on mount (starts empty until customer adds items)
   React.useEffect(() => {
     const savedCart = localStorage.getItem('villex_cart');
     const savedLater = localStorage.getItem('villex_saved_later');
-    
+
     if (savedCart) {
       try {
-        setCartItems(JSON.parse(savedCart));
-      } catch (e) {
-        setCartItems(DEFAULT_CART);
+        const parsed = JSON.parse(savedCart);
+        setCartItems(Array.isArray(parsed) ? parsed : []);
+      } catch {
+        setCartItems([]);
       }
     } else {
-      setCartItems(DEFAULT_CART);
-      localStorage.setItem('villex_cart', JSON.stringify(DEFAULT_CART));
+      setCartItems([]);
     }
 
     if (savedLater) {
       try {
-        setSavedItems(JSON.parse(savedLater));
-      } catch (e) {
-        setSavedItems(DEFAULT_SAVED);
+        const parsed = JSON.parse(savedLater);
+        setSavedItems(Array.isArray(parsed) ? parsed : []);
+      } catch {
+        setSavedItems([]);
       }
     } else {
-      setSavedItems(DEFAULT_SAVED);
-      localStorage.setItem('villex_saved_later', JSON.stringify(DEFAULT_SAVED));
+      setSavedItems([]);
     }
-    
+
     setIsMounted(true);
   }, []);
 

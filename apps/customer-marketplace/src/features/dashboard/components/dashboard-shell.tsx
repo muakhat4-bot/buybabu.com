@@ -28,61 +28,7 @@ export function DashboardShell() {
   }, [searchParams]);
 
   // Shared state for notifications so dismiss/read updates are reflected in the sidebar count
-  const [notifications, setNotifications] = React.useState<NotificationItem[]>([
-    {
-      id: 'notif-1',
-      category: 'orders',
-      title: 'Order Status Update',
-      content: 'Your order #VLX-0089201 has been confirmed and is now being packaged by ElectroPulse Store.',
-      time: '15 minutes ago',
-      isRead: false,
-    },
-    {
-      id: 'notif-2',
-      category: 'security',
-      title: 'New Device Session Detected',
-      content: 'A new login session was registered from Windows 11 (Chrome) IP 39.34.192.122.',
-      time: '1 hour ago',
-      isRead: false,
-    },
-    {
-      id: 'notif-3',
-      category: 'promo',
-      title: 'Mega Flash Deals Live!',
-      content: 'Save up to 40% on summer sneakers. Offer valid for the next 24 hours only.',
-      time: '3 hours ago',
-      isRead: true,
-    },
-    {
-      id: 'notif-4',
-      category: 'orders',
-      title: 'Order Delivered',
-      content: 'Order #VLX-0088195 was successfully delivered to Zayn Ali (F-11 Islamabad).',
-      time: '10 days ago',
-      isRead: true,
-    },
-  ]);
-
-  React.useEffect(() => {
-    const fetchVendors = async () => {
-      try {
-        const response = await fetch('/api/vendors');
-        const vendors = await response.json();
-        if (vendors && vendors.length > 0) {
-          const activeVendor = vendors.find((v: { status: string; storeName: string }) => v.status === 'ACTIVE') || vendors[0];
-          setNotifications((prev) =>
-            prev.map((n) => ({
-              ...n,
-              content: n.content.replace('ElectroPulse Store', activeVendor.storeName),
-            }))
-          );
-        }
-      } catch (err) {
-        console.error('Failed to update store name in notifications:', err);
-      }
-    };
-    fetchVendors();
-  }, []);
+  const [notifications, setNotifications] = React.useState<NotificationItem[]>([]);
 
   const unreadNotificationsCount = notifications.filter((n) => !n.isRead).length;
 

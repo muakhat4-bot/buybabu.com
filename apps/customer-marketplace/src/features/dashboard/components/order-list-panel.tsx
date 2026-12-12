@@ -28,85 +28,8 @@ interface Order {
   returnComment?: string;
 }
 
-const INITIAL_MOCK_ORDERS: Order[] = [
-  {
-    id: 'VLX-0089201',
-    date: 'June 14, 2026',
-    total: 81400,
-    status: 'PROCESSING',
-    items: [
-      {
-        id: 'item-1',
-        name: 'Sony WH-1000XM5 ANC Headset',
-        image: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=150&auto=format&fit=crop&q=80',
-        qty: 1,
-        price: 68900,
-        spec: 'Silver / Noise Cancelling',
-      },
-      {
-        id: 'item-2',
-        name: 'Mechanical Backlit Keyboard G-PRO',
-        image: 'https://images.unsplash.com/photo-1587829741301-dc798b83add3?w=150&auto=format&fit=crop&q=80',
-        qty: 1,
-        price: 12500,
-        spec: 'Blue Switches / RGB',
-      },
-    ],
-    trackingSteps: [
-      { name: 'Ordered', date: 'June 14, 2:32 PM', done: true },
-      { name: 'Processing', date: 'June 14, 5:10 PM', done: true },
-      { name: 'Shipped', done: false },
-      { name: 'Delivered', done: false },
-    ],
-    estimatedDelivery: 'June 16, 2026',
-  },
-  {
-    id: 'VLX-0088195',
-    date: 'June 02, 2026',
-    total: 14500,
-    status: 'DELIVERED',
-    items: [
-      {
-        id: 'item-3',
-        name: 'Buy Babu Custom Sneakers Red-Pro',
-        image: 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=150&auto=format&fit=crop&q=80',
-        qty: 1,
-        price: 14500,
-        spec: 'Red / Size 42',
-      },
-    ],
-    trackingSteps: [
-      { name: 'Ordered', date: 'June 02, 9:00 AM', done: true },
-      { name: 'Processing', date: 'June 02, 11:30 AM', done: true },
-      { name: 'Shipped', date: 'June 03, 10:15 AM', done: true },
-      { name: 'Delivered', date: 'June 04, 3:45 PM', done: true },
-    ],
-    estimatedDelivery: 'Delivered June 04, 2026',
-  },
-  {
-    id: 'VLX-0087112',
-    date: 'May 20, 2026',
-    total: 8900,
-    status: 'CANCELLED',
-    items: [
-      {
-        id: 'item-4',
-        name: 'Ultralight Ergo Wireless Gaming Mouse',
-        image: 'https://images.unsplash.com/photo-1615663245857-ac93bb7c39e7?w=150&auto=format&fit=crop&q=80',
-        qty: 1,
-        price: 8900,
-        spec: 'Matte White',
-      },
-    ],
-    trackingSteps: [
-      { name: 'Ordered', date: 'May 20, 1:15 PM', done: true },
-      { name: 'Cancelled', date: 'May 20, 2:40 PM', done: true },
-    ],
-  },
-];
-
 export function OrderListPanel() {
-  const { session } = useCustomerAuth();
+  const { session, profile } = useCustomerAuth();
   const [orders, setOrders] = React.useState<Order[]>([]);
   const [activeInvoice, setActiveInvoice] = React.useState<Order | null>(null);
   
@@ -205,7 +128,7 @@ export function OrderListPanel() {
         body: JSON.stringify({
           productId: reviewItem.productId,
           orderId: reviewItem.orderId,
-          customerName: 'Zayn Ali',
+          customerName: `${profile?.first_name || ''} ${profile?.last_name || ''}`.trim() || profile?.email || 'Customer',
           rating: reviewRating,
           comment: reviewComment,
           photos: reviewPhotos,
@@ -342,13 +265,13 @@ export function OrderListPanel() {
               returnComment: o.returnComment,
             };
           });
-          setOrders([...formatted, ...INITIAL_MOCK_ORDERS]);
+          setOrders(formatted);
         } else {
-          setOrders(INITIAL_MOCK_ORDERS);
+          setOrders([]);
         }
       } catch (err) {
         console.error('Failed to load orders:', err);
-        setOrders(INITIAL_MOCK_ORDERS);
+        setOrders([]);
       }
     };
 
@@ -407,7 +330,14 @@ export function OrderListPanel() {
       </div>
 
       <div className="space-y-6">
-        {orders.map((order) => (
+        {orders.length === 0 ? (
+          <Card className="p-10 text-center border-border">
+            <p className="text-sm font-semibold text-foreground">No orders yet</p>
+            <p className="text-xs text-muted-foreground mt-1">
+              Your placed orders will appear here once you complete a purchase.
+            </p>
+          </Card>
+        ) : orders.map((order) => (
           <Card key={order.id} className="p-6 overflow-hidden relative border-border">
             {/* Order Card Header */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-border pb-4 mb-5">
@@ -591,11 +521,12 @@ export function OrderListPanel() {
             <div className="grid grid-cols-2 gap-8 text-xs mb-6">
               <div>
                 <span className="text-muted-foreground uppercase font-bold block mb-1 tracking-wider text-[9px]">Bill To</span>
-                <strong className="text-sm text-foreground block">Zayn Ali</strong>
-                <p className="text-muted-foreground leading-relaxed mt-1">
-                  House 412, Sector F-11<br />
-                  Islamabad, 44000, Pakistan
-                </p>
+                <strong className="text-sm text-foreground block">
+                  {`${profile?.first_name || ''} ${profile?.last_name || ''}`.trim() || profile?.email || 'Customer'}
+                </strong>
+                {profile?.phone && (
+                  <p className="text-muted-foreground leading-relaxed mt-1">{profile.phone}</p>
+                )}
               </div>
               <div className="text-right space-y-1">
                 <div>

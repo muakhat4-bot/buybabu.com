@@ -15,79 +15,6 @@ import { ProductManagement, Product } from '../features/admin/components/product
 import { FlashDealsManagement } from '../features/admin/components/flash-deals-management';
 import { TrendingManagement } from '../features/admin/components/trending-management';
 
-const INITIAL_MOCK_ORDERS: GlobalOrder[] = [
-  {
-    id: '#VLX-ORD-5192',
-    customerName: 'Sarah Khan',
-    vendorStoreName: 'ElectroPulse Store',
-    date: '2026-06-14',
-    total: 15500,
-    status: 'PROCESSING',
-    escrowStatus: 'SECURED_HOLD',
-    itemsCount: 1,
-    items: [{ name: 'ElectroPulse SoundBlast Wireless Speaker', qty: 1, price: 15500 }],
-  },
-  {
-    id: '#VLX-ORD-5193',
-    customerName: 'Muhammad Ahmed',
-    vendorStoreName: 'ElectroPulse Store',
-    date: '2026-06-13',
-    total: 9600,
-    status: 'SHIPPED',
-    escrowStatus: 'SECURED_HOLD',
-    itemsCount: 2,
-    items: [{ name: 'VoltCharge 100W GaN Fast Charger', qty: 2, price: 4800 }],
-  },
-  {
-    id: '#VLX-ORD-5194',
-    customerName: 'Zainab Bibi',
-    vendorStoreName: 'ElectroPulse Store',
-    date: '2026-06-12',
-    total: 12500,
-    status: 'PROCESSING',
-    escrowStatus: 'SECURED_HOLD',
-    itemsCount: 1,
-    items: [{ name: 'ApexPro Wired Mechanical Keyboard', qty: 1, price: 12500 }],
-  },
-  {
-    id: '#VLX-ORD-5195',
-    customerName: 'Bilal Mustafa',
-    vendorStoreName: 'ElectroPulse Store',
-    date: '2026-06-11',
-    total: 6500,
-    status: 'CANCELLED',
-    escrowStatus: 'REFUNDED',
-    itemsCount: 1,
-    items: [{ name: 'NebulaRGB Gaming Mouse', qty: 1, price: 6500 }],
-  },
-  {
-    id: '#VLX-ORD-5196',
-    customerName: 'Ayesha Malik',
-    vendorStoreName: 'ElectroPulse Store',
-    date: '2026-06-10',
-    total: 21300,
-    status: 'DELIVERED',
-    escrowStatus: 'RELEASED',
-    itemsCount: 3,
-    items: [
-      { name: 'VoltCharge 100W GaN Fast Charger', qty: 1, price: 4800 },
-      { name: 'Lumina Desk LED Smart Lamp', qty: 1, price: 8900 },
-      { name: 'NebulaRGB Gaming Mouse', qty: 1, price: 6500 }
-    ],
-  },
-  {
-    id: '#VLX-ORD-5197',
-    customerName: 'Hamza Yusuf',
-    vendorStoreName: 'Smart Living Devices',
-    date: '2026-06-09',
-    total: 8900,
-    status: 'RETURNED',
-    escrowStatus: 'REFUNDED',
-    itemsCount: 1,
-    items: [{ name: 'Lumina Desk LED Smart Lamp', qty: 1, price: 8900 }],
-  },
-];
-
 // ─── Admin Credentials (hardcoded) ───────────────────────────────────────────
 const ADMIN_NAME = 'Abu Saad';
 
@@ -353,13 +280,13 @@ export default function AdminDashboard() {
           returnReason: o.returnReason,
           returnComment: o.returnComment
         }));
-        setOrders([...mappedOrders, ...INITIAL_MOCK_ORDERS]);
+        setOrders(mappedOrders);
       } else {
-        setOrders(INITIAL_MOCK_ORDERS);
+        setOrders([]);
       }
     } catch (err) {
       console.error('Failed to fetch global orders:', err);
-      setOrders(INITIAL_MOCK_ORDERS);
+      setOrders([]);
     }
   }, []);
 
@@ -389,89 +316,22 @@ export default function AdminDashboard() {
 
 
 
-  // Mock Customers Database
-  const [customers, setCustomers] = React.useState<Customer[]>([
-    {
-      id: '#VLX-BUY-592',
-      name: 'Sarah Khan',
-      email: 'sarah.k@gmail.com',
-      ordersCount: 8,
-      walletBalance: 25000,
-      status: 'ACTIVE',
-    },
-    {
-      id: '#VLX-BUY-108',
-      name: 'Muhammad Ahmed',
-      email: 'm.ahmed@hotmail.com',
-      ordersCount: 12,
-      walletBalance: 4800,
-      status: 'ACTIVE',
-    },
-    {
-      id: '#VLX-BUY-981',
-      name: 'Zainab Bibi',
-      email: 'zainab.bibi@yahoo.com',
-      ordersCount: 3,
-      walletBalance: 12500,
-      status: 'ACTIVE',
-    },
-    {
-      id: '#VLX-BUY-042',
-      name: 'Bilal Mustafa',
-      email: 'bilal.m@gmail.com',
-      ordersCount: 1,
-      walletBalance: 0,
-      status: 'SUSPENDED',
-    },
-    {
-      id: '#VLX-BUY-256',
-      name: 'Ayesha Malik',
-      email: 'ayesha.malik@outlook.com',
-      ordersCount: 5,
-      walletBalance: 9600,
-      status: 'ACTIVE',
-    },
-  ]);
+  // Live Customers Database (populated from real records, empty when none exist)
+  const [customers, setCustomers] = React.useState<Customer[]>([]);
 
   // Live Global Orders State
   const [orders, setOrders] = React.useState<GlobalOrder[]>([]);
 
-  // Mock Payout requests database
-  const [payouts, setPayouts] = React.useState<Payout[]>([
-    {
-      id: '#VLX-PAY-101',
-      storeName: 'ElectroPulse Store',
-      amount: 450000,
-      bankName: 'Habib Bank Limited (HBL)',
-      accountNumber: 'HBL-0091820192801',
-      requestedDate: '2026-06-14',
-      status: 'PENDING',
-    },
-    {
-      id: '#VLX-PAY-098',
-      storeName: 'Alpha Tech Accessories',
-      amount: 80000,
-      bankName: 'Meezan Bank',
-      accountNumber: 'MEZN-0038910283018',
-      requestedDate: '2026-06-13',
-      status: 'APPROVED',
-    },
-    {
-      id: '#VLX-PAY-085',
-      storeName: 'Luxe Wearable Gadgets',
-      amount: 12000,
-      bankName: 'Bank Alfalah',
-      accountNumber: 'ALFH-0938209381023',
-      requestedDate: '2026-06-11',
-      status: 'REJECTED',
-    },
-  ]);
+  // Live Payout requests database (populated from real vendor wallets)
+  const [payouts, setPayouts] = React.useState<Payout[]>([]);
 
-  // Derived calculations
-  const totalGtv = 12450000;
+  // Derived calculations from live orders & payouts
+  const totalGtv = orders
+    .filter((o) => !['CANCELLED', 'REFUNDED'].includes(o.status))
+    .reduce((sum, o) => sum + Number(o.total || 0), 0);
   const escrowLocked = orders
     .filter((o) => o.escrowStatus === 'SECURED_HOLD')
-    .reduce((sum, o) => sum + o.total, 0);
+    .reduce((sum, o) => sum + Number(o.total || 0), 0);
 
   const activeVendors = vendors.filter((v) => v.status === 'ACTIVE').length;
   
@@ -1167,6 +1027,7 @@ export default function AdminDashboard() {
                 rejectedProductsCount={rejectedProductsCount}
                 verificationRequestsCount={verificationRequestsCount}
                 unreadNotificationsCount={unreadNotificationsCount}
+                orders={orders}
               />
 
               {/* Main dashboard content grids */}

@@ -21,34 +21,9 @@ interface SavedWallet {
 }
 
 export function PaymentMethodsPanel() {
-  const [cards, setCards] = React.useState<SavedCard[]>([
-    {
-      id: 'card-1',
-      brand: 'visa',
-      last4: '4242',
-      expiry: '12/28',
-      cardholderName: 'Zayn Ali',
-      isDefault: true
-    },
-    {
-      id: 'card-2',
-      brand: 'mastercard',
-      last4: '8812',
-      expiry: '06/27',
-      cardholderName: 'Zayn Ali',
-      isDefault: false
-    }
-  ]);
+  const [cards, setCards] = React.useState<SavedCard[]>([]);
 
-  const [wallets, setWallets] = React.useState<SavedWallet[]>([
-    {
-      id: 'wallet-1',
-      provider: 'easypaisa',
-      accountTitle: 'Zayn Ali',
-      accountNumber: '0300****567',
-      isDefault: false
-    }
-  ]);
+  const [wallets, setWallets] = React.useState<SavedWallet[]>([]);
 
   const handleSetDefaultCard = (id: string) => {
     setCards((prev) => prev.map((c) => ({ ...c, isDefault: c.id === id })));

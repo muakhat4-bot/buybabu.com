@@ -16,39 +16,7 @@ interface WishlistItem {
 }
 
 export function WishlistPanel() {
-  const [wishlist, setWishlist] = React.useState<WishlistItem[]>([
-    {
-      id: 'w-1',
-      name: 'Sony WH-1000XM5 ANC Headset',
-      image: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=300&auto=format&fit=crop&q=80',
-      price: 68900,
-      oldPrice: 85000,
-      discount: 19,
-      rating: 4.8,
-      reviewsCount: 124,
-      inStock: true,
-    },
-    {
-      id: 'w-2',
-      name: 'Mechanical Backlit Keyboard G-PRO',
-      image: 'https://images.unsplash.com/photo-1587829741301-dc798b83add3?w=300&auto=format&fit=crop&q=80',
-      price: 12500,
-      oldPrice: 18000,
-      discount: 30,
-      rating: 4.6,
-      reviewsCount: 89,
-      inStock: true,
-    },
-    {
-      id: 'w-3',
-      name: 'Ultralight Ergo Wireless Gaming Mouse',
-      image: 'https://images.unsplash.com/photo-1615663245857-ac93bb7c39e7?w=300&auto=format&fit=crop&q=80',
-      price: 8900,
-      rating: 4.9,
-      reviewsCount: 45,
-      inStock: false,
-    },
-  ]);
+  const [wishlist, setWishlist] = React.useState<WishlistItem[]>([]);
 
   const [toastMessage, setToastMessage] = React.useState<string | null>(null);
 

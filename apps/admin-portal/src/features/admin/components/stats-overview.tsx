@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@villex/ui';
+import type { GlobalOrder } from './orders-ledger';
 
 interface StatsOverviewProps {
   totalGtv: number;
@@ -15,6 +16,34 @@ interface StatsOverviewProps {
   rejectedProductsCount: number;
   verificationRequestsCount: number;
   unreadNotificationsCount: number;
+  orders?: GlobalOrder[];
+}
+
+function getNiceMaxScale(rawMax: number): number {
+  if (rawMax <= 0) return 3000;
+  const candidates = [
+    300, 600, 1500, 3000, 6000, 15000, 30000, 60000, 150000, 300000,
+    600000, 1500000, 3000000, 6000000, 15000000, 30000000,
+  ];
+  for (const c of candidates) {
+    if (c >= rawMax) return c;
+  }
+  const step = Math.ceil(rawMax / 3);
+  const magnitude = Math.pow(10, Math.floor(Math.log10(step)));
+  return Math.ceil(step / magnitude) * magnitude * 3;
+}
+
+function formatYAxisTick(value: number): string {
+  if (value <= 0) return '0';
+  if (value >= 1_000_000) {
+    const m = value / 1_000_000;
+    return `${Number.isInteger(m) ? m : m.toFixed(1).replace(/\.0$/, '')}M`;
+  }
+  if (value >= 1_000) {
+    const k = value / 1_000;
+    return `${Number.isInteger(k) ? k : k.toFixed(1).replace(/\.0$/, '')}k`;
+  }
+  return String(Math.round(value));
 }
 
 export function StatsOverview({
@@ -28,14 +57,42 @@ export function StatsOverview({
   approvedProductsCount,
   rejectedProductsCount,
   verificationRequestsCount,
-  unreadNotificationsCount
+  unreadNotificationsCount,
+  orders = [],
 }: StatsOverviewProps) {
+  const [timeframe, setTimeframe] = React.useState<'6M' | '12M'>('6M');
+
+  const qualifyingOrders = React.useMemo(
+    () => orders.filter((o) => !['CANCELLED', 'REFUNDED'].includes(o.status)),
+    [orders]
+  );
+
+  // Real quarter-over-quarter GTV comparison
+  const gtvBadge = React.useMemo(() => {
+    const nowMs = Date.now();
+    const qMs = 90 * 86400000;
+    let curr = 0;
+    let prev = 0;
+    for (const o of qualifyingOrders) {
+      const ts = new Date(`${String(o.date || '').slice(0, 10)}T00:00:00`).getTime();
+      if (Number.isNaN(ts)) continue;
+      if (ts >= nowMs - qMs) curr += Number(o.total || 0);
+      else if (ts >= nowMs - 2 * qMs) prev += Number(o.total || 0);
+    }
+    if (prev <= 0) return { label: '0%', tone: 'neutral' as const };
+    const pct = ((curr - prev) / prev) * 100;
+    return {
+      label: `${pct >= 0 ? '+' : ''}${pct.toFixed(1)}%`,
+      tone: pct > 0 ? ('positive' as const) : pct < 0 ? ('amber' as const) : ('neutral' as const),
+    };
+  }, [qualifyingOrders]);
+
   const stats = [
     {
       title: 'Gross Transaction Value (GTV)',
       value: `PKR ${totalGtv.toLocaleString()}`,
-      change: '+24.6% YoY',
-      isPositive: true,
+      change: gtvBadge.label,
+      tone: gtvBadge.tone,
       timeframe: 'vs last quarter',
       icon: (
         <svg className="w-5 h-5 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -46,8 +103,8 @@ export function StatsOverview({
     {
       title: 'Secured Escrow Hold',
       value: `PKR ${escrowLocked.toLocaleString()}`,
-      change: '100% Secured',
-      isPositive: true,
+      change: escrowLocked > 0 ? 'Active Hold' : 'PKR 0 Held',
+      tone: escrowLocked > 0 ? ('positive' as const) : ('neutral' as const),
       timeframe: 'Protected Balance',
       icon: (
         <svg className="w-5 h-5 text-emerald-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -58,9 +115,9 @@ export function StatsOverview({
     {
       title: 'Registered Merchants',
       value: activeVendors.toLocaleString(),
-      change: '+14 New Stores',
-      isPositive: true,
-      timeframe: 'this month',
+      change: activeVendors > 0 ? `${activeVendors} Active` : '0 new',
+      tone: activeVendors > 0 ? ('positive' as const) : ('neutral' as const),
+      timeframe: 'Live stores',
       icon: (
         <svg className="w-5 h-5 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
@@ -71,7 +128,7 @@ export function StatsOverview({
       title: 'Pending Settlements',
       value: payoutRequestsCount.toLocaleString(),
       change: payoutRequestsCount > 0 ? 'Action required' : 'Clear',
-      isPositive: payoutRequestsCount === 0,
+      tone: payoutRequestsCount > 0 ? ('amber' as const) : ('neutral' as const),
       timeframe: 'Payout requests',
       icon: (
         <svg className="w-5 h-5 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -81,24 +138,46 @@ export function StatsOverview({
     },
   ];
 
-  const chartData = [
-    { label: 'Jan', value: 850000 },
-    { label: 'Feb', value: 1200000 },
-    { label: 'Mar', value: 1100000 },
-    { label: 'Apr', value: 1650000 },
-    { label: 'May', value: 2100000 },
-    { label: 'Jun', value: 2600000 },
-    { label: 'Jul', value: 3000000 },
-  ];
+  // Bucket real orders into 6M or 12M monthly series
+  const chartData = React.useMemo(() => {
+    const monthsCount = timeframe === '6M' ? 6 : 12;
+    const now = new Date();
+    const buckets = new Map<string, number>();
+    const ordered: { key: string; label: string }[] = [];
 
-  const maxValue = 3500000;
+    for (let i = monthsCount - 1; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      const label = d.toLocaleDateString('en-US', { month: 'short' });
+      buckets.set(key, 0);
+      ordered.push({ key, label });
+    }
+
+    for (const o of qualifyingOrders) {
+      const dateStr = String(o.date || '').slice(0, 7);
+      if (buckets.has(dateStr)) {
+        buckets.set(dateStr, (buckets.get(dateStr) || 0) + Number(o.total || 0));
+      }
+    }
+
+    return ordered.map(({ key, label }) => ({
+      label,
+      value: buckets.get(key) || 0,
+    }));
+  }, [qualifyingOrders, timeframe]);
+
+  const rawMax = Math.max(0, ...chartData.map((d) => d.value));
+  const maxValue = getNiceMaxScale(rawMax);
   const height = 180;
   const width = 500;
-  const paddingX = 40;
+  const paddingX = 44;
   const paddingY = 20;
 
   const points = chartData.map((d, index) => {
-    const x = paddingX + (index * (width - 2 * paddingX)) / (chartData.length - 1);
+    const x =
+      chartData.length > 1
+        ? paddingX + (index * (width - 2 * paddingX)) / (chartData.length - 1)
+        : width / 2;
     const y = height - paddingY - (d.value / maxValue) * (height - 2 * paddingY);
     return { x, y, ...d };
   });
@@ -109,47 +188,53 @@ export function StatsOverview({
 
   const lastPoint = points[points.length - 1];
   const firstPoint = points[0];
-  const areaPath = (points.length > 0 && firstPoint && lastPoint)
-    ? `${linePath} L ${lastPoint.x} ${height - paddingY} L ${firstPoint.x} ${height - paddingY} Z`
-    : '';
+  const areaPath =
+    points.length > 0 && firstPoint && lastPoint
+      ? `${linePath} L ${lastPoint.x} ${height - paddingY} L ${firstPoint.x} ${height - paddingY} Z`
+      : '';
 
-  const [activePoint, setActivePoint] = React.useState<typeof points[0] | null>(null);
+  const [activePoint, setActivePoint] = React.useState<(typeof points)[0] | null>(null);
 
   return (
     <div className="space-y-6">
       {/* 4 KPIs row */}
       <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
-        {stats.map((stat, i) => (
-          <Card key={i} className="overflow-hidden border-border bg-card/50 backdrop-blur-md">
-            <CardContent className="p-6">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-black uppercase tracking-wider text-muted-foreground">
-                  {stat.title}
-                </span>
-                <div className="p-2 bg-secondary/50 rounded-xl border border-border/60">
-                  {stat.icon}
-                </div>
-              </div>
-              <div className="mt-4 flex flex-col justify-end">
-                <span className="text-xl font-black tracking-tight text-foreground">
-                  {stat.value}
-                </span>
-                <div className="mt-2 flex items-center space-x-1.5">
-                  <span className={`inline-flex items-center text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full ${
-                    stat.isPositive
-                      ? 'bg-emerald-500/10 text-emerald-500 border border-emerald-500/20'
-                      : 'bg-amber-500/10 text-amber-500 border border-amber-500/20'
-                  }`}>
-                    {stat.change}
+        {stats.map((stat, i) => {
+          const badgeClass =
+            stat.tone === 'positive'
+              ? 'bg-emerald-500/10 text-emerald-500 border border-emerald-500/20'
+              : stat.tone === 'amber'
+                ? 'bg-amber-500/10 text-amber-500 border border-amber-500/20'
+                : 'bg-secondary/60 text-muted-foreground border border-border/80';
+
+          return (
+            <Card key={i} className="overflow-hidden border-border bg-card/50 backdrop-blur-md">
+              <CardContent className="p-6">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-muted-foreground">
+                    {stat.title}
                   </span>
-                  <span className="text-[9px] text-muted-foreground font-semibold">
-                    {stat.timeframe}
-                  </span>
+                  <div className="p-2 bg-secondary/50 rounded-xl border border-border/60">
+                    {stat.icon}
+                  </div>
                 </div>
-              </div>
-            </CardContent>
-          </Card>
-        ))}
+                <div className="mt-4 flex flex-col justify-end">
+                  <span className="text-xl font-black tracking-tight text-foreground">
+                    {stat.value}
+                  </span>
+                  <div className="mt-2 flex items-center space-x-1.5">
+                    <span className={`inline-flex items-center text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full ${badgeClass}`}>
+                      {stat.change}
+                    </span>
+                    <span className="text-[9px] text-muted-foreground font-semibold">
+                      {stat.timeframe}
+                    </span>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          );
+        })}
       </div>
 
       {/* SVG Chart */}
@@ -164,12 +249,23 @@ export function StatsOverview({
             </CardDescription>
           </div>
           <div className="flex items-center space-x-2 bg-secondary/30 rounded-lg p-1 border border-border">
-            <button className="px-3 py-1.5 text-[9px] font-black uppercase tracking-wider rounded-md bg-primary text-primary-foreground">
-              6M
-            </button>
-            <button className="px-3 py-1.5 text-[9px] font-bold uppercase tracking-wider rounded-md text-muted-foreground hover:text-foreground">
-              12M
-            </button>
+            {(['6M', '12M'] as const).map((tf) => (
+              <button
+                key={tf}
+                type="button"
+                onClick={() => {
+                  setTimeframe(tf);
+                  setActivePoint(null);
+                }}
+                className={`px-3 py-1.5 text-[9px] uppercase tracking-wider rounded-md transition-colors ${
+                  timeframe === tf
+                    ? 'font-black bg-primary text-primary-foreground'
+                    : 'font-bold text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                {tf}
+              </button>
+            ))}
           </div>
         </CardHeader>
         <CardContent className="pt-4">
@@ -185,7 +281,7 @@ export function StatsOverview({
               {/* Y Grid lines */}
               {[0, 1, 2, 3].map((val) => {
                 const y = paddingY + (val * (height - 2 * paddingY)) / 3;
-                const gridVal = maxValue - (val * maxValue) / 3;
+                const gridVal = Math.round(maxValue - (val * maxValue) / 3);
                 return (
                   <g key={val}>
                     <line
@@ -204,7 +300,7 @@ export function StatsOverview({
                       className="text-[9px] font-bold text-muted-foreground/80 font-mono text-right"
                       textAnchor="end"
                     >
-                      {(gridVal / 1000000).toFixed(1)}M
+                      {formatYAxisTick(gridVal)}
                     </text>
                   </g>
                 );
@@ -225,9 +321,7 @@ export function StatsOverview({
               ))}
 
               {/* Area */}
-              {areaPath && (
-                <path d={areaPath} fill="url(#gtvGradient)" />
-              )}
+              {areaPath && <path d={areaPath} fill="url(#gtvGradient)" />}
 
               {/* Stroke */}
               {linePath && (
@@ -253,7 +347,7 @@ export function StatsOverview({
                   <circle
                     cx={p.x}
                     cy={p.y}
-                    r={activePoint?.label === p.label ? "6" : "4"}
+                    r={activePoint?.label === p.label ? '6' : '4'}
                     className="transition-all duration-200"
                     fill="rgb(99, 102, 241)"
                     stroke="currentColor"

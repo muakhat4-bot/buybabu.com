@@ -17,32 +17,7 @@ interface Address {
 }
 
 export function AddressBookPanel() {
-  const [addresses, setAddresses] = React.useState<Address[]>([
-    {
-      id: 'addr-1',
-      label: 'Home',
-      name: 'Zayn Ali',
-      street: 'House 412, Sector F-11',
-      city: 'Islamabad',
-      zip: '44000',
-      country: 'Pakistan',
-      phone: '+92 300 1234567',
-      isDefaultShipping: true,
-      isDefaultBilling: true,
-    },
-    {
-      id: 'addr-2',
-      label: 'Office',
-      name: 'Zayn Ali',
-      street: 'TechHub Space, 3rd Floor, Plaza 9',
-      city: 'Islamabad',
-      zip: '44000',
-      country: 'Pakistan',
-      phone: '+92 300 7654321',
-      isDefaultShipping: false,
-      isDefaultBilling: false,
-    },
-  ]);
+  const [addresses, setAddresses] = React.useState<Address[]>([]);
 
   const [isModalOpen, setIsModalOpen] = React.useState(false);
   const [editingAddress, setEditingAddress] = React.useState<Address | null>(null);

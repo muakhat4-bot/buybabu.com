@@ -38,35 +38,7 @@ export function ProfilePanel() {
     confirm: '',
   });
 
-  const [sessions, setSessions] = React.useState<DeviceSession[]>([
-    {
-      id: 'sess-1',
-      device: 'Chrome Browser',
-      os: 'Windows 11',
-      ip: '39.34.192.122',
-      location: 'Islamabad, PK',
-      isCurrent: true,
-      lastActive: 'Active Now',
-    },
-    {
-      id: 'sess-2',
-      device: 'Safari Mobile',
-      os: 'iOS 17.4',
-      ip: '182.176.45.89',
-      location: 'Lahore, PK',
-      isCurrent: false,
-      lastActive: '2 hours ago',
-    },
-    {
-      id: 'sess-3',
-      device: 'Buy Babu Mobile App',
-      os: 'Android 14',
-      ip: '110.37.210.15',
-      location: 'Karachi, PK',
-      isCurrent: false,
-      lastActive: '3 days ago',
-    },
-  ]);
+  const [sessions, setSessions] = React.useState<DeviceSession[]>([]);
 
   React.useEffect(() => {
     if (authProfile) {
