@@ -270,11 +270,15 @@ export default function AdminDashboard() {
         const mappedOrders = data.map((o: any) => ({
           id: o.id,
           customerName: o.customerName,
-          vendorStoreName: o.vendorStoreName || 'ElectroPulse Store',
+          vendorStoreName: o.vendorStoreName || 'Marketplace Store',
           date: o.date,
           total: o.total,
           status: o.status,
-          escrowStatus: o.status === 'REFUNDED' ? 'REFUNDED' as const : o.status === 'DELIVERED' ? 'RELEASED' as const : 'SECURED_HOLD' as const,
+          escrowStatus: o.status === 'REFUNDED' || o.status === 'CANCELLED' ? 'REFUNDED' as const : o.status === 'DELIVERED' ? 'RELEASED' as const : 'SECURED_HOLD' as const,
+          paymentMethod: o.paymentMethod,
+          paymentStatus: o.paymentStatus,
+          walletPhone: o.walletPhone,
+          walletTid: o.walletTid,
           itemsCount: o.itemsCount || (o.items ? o.items.length : 0),
           items: o.items,
           returnReason: o.returnReason,
@@ -629,43 +633,57 @@ export default function AdminDashboard() {
     }
   };
 
-  const updateOrderStatus = async (orderId: string, status: string) => {
-    if (orderId.startsWith('VLX-') || orderId.startsWith('#VLX-')) {
-      try {
-        const idToUpdate = orderId.startsWith('#') ? orderId.slice(1) : orderId;
-        const response = await adminFetch('/api/orders', {
-          method: 'PUT',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            id: idToUpdate,
-            status,
-          }),
-        });
+  const updateOrderStatus = async (
+    orderId: string,
+    status: string,
+    paymentAction?: 'APPROVE_PAYMENT' | 'REJECT_PAYMENT'
+  ) => {
+    try {
+      const idToUpdate = orderId.startsWith('#') ? orderId.slice(1) : orderId;
+      const response = await adminFetch('/api/orders', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          id: idToUpdate,
+          status,
+          ...(paymentAction ? { paymentAction } : {}),
+        }),
+      });
 
-        if (response.ok) {
-          fetchOrders();
-          fetchVendors();
-          return true;
-        }
-      } catch (err) {
-        console.error('Failed to update live order status:', err);
+      if (response.ok) {
+        fetchOrders();
+        fetchVendors();
+        return true;
       }
-      return false;
-    } else {
-      setOrders((prev) =>
-        prev.map((o) =>
-          o.id === orderId
-            ? {
-                ...o,
-                status: status as any,
-                escrowStatus: status === 'REFUNDED' ? 'REFUNDED' : status === 'DELIVERED' ? 'RELEASED' : 'SECURED_HOLD',
-              }
-            : o
-        )
-      );
-      return true;
+    } catch (err) {
+      console.error('Failed to update live order status:', err);
+    }
+    return false;
+  };
+
+  const handleApprovePayment = async (orderId: string) => {
+    const ok = await updateOrderStatus(orderId, 'PROCESSING', 'APPROVE_PAYMENT');
+    if (ok) {
+      const newLog = {
+        id: Date.now().toString(),
+        msg: `Approved manual wallet payment for order ${orderId} (status moved to PROCESSING)`,
+        time: 'Just now',
+      };
+      setAuditLogs((prev) => [newLog, ...prev]);
+    }
+  };
+
+  const handleRejectPayment = async (orderId: string) => {
+    const ok = await updateOrderStatus(orderId, 'CANCELLED', 'REJECT_PAYMENT');
+    if (ok) {
+      const newLog = {
+        id: Date.now().toString(),
+        msg: `Rejected manual wallet payment for order ${orderId} (order cancelled & stock restored)`,
+        time: 'Just now',
+      };
+      setAuditLogs((prev) => [newLog, ...prev]);
     }
   };
 
@@ -1126,6 +1144,8 @@ export default function AdminDashboard() {
           {activeTab === 'orders' && (
             <OrdersLedger
               orders={orders}
+              onApprovePayment={handleApprovePayment}
+              onRejectPayment={handleRejectPayment}
               onApproveReturn={handleApproveReturn}
               onRejectReturn={handleRejectReturn}
               onMarkReturned={handleMarkReturned}

@@ -7,9 +7,12 @@ import { Button, Card } from '@villex/ui';
 import { CheckoutSteps } from '@/features/checkout/components/checkout-steps';
 import { CheckoutSummary } from '@/features/checkout/components/checkout-summary';
 import { useCart } from '@/features/checkout/context/cart-context';
+import { useCustomerAuth } from '@/context/customer-auth-context';
+import { supabaseClient } from '@villex/supabase';
 
 export default function CheckoutPage() {
   const { cartItems, clearCart } = useCart();
+  const { profile, isLoggedIn } = useCustomerAuth();
   const [isGuest, setIsGuest] = React.useState(false); // Mode switch: Logged-in vs Guest
   
   // Form states
@@ -27,7 +30,7 @@ export default function CheckoutPage() {
   const [cardData, setCardData] = React.useState({ number: '', expiry: '', cvc: '' });
 
   // Wallet states
-  const [selectedWallet, setSelectedWallet] = React.useState<'jazzcash' | 'easypesa'>('jazzcash');
+  const [selectedWallet, setSelectedWallet] = React.useState<'jazzcash' | 'easypaisa'>('jazzcash');
   const [walletPhone, setWalletPhone] = React.useState('');
   const [walletTid, setWalletTid] = React.useState('');
 
@@ -37,8 +40,23 @@ export default function CheckoutPage() {
   const [orderId, setOrderId] = React.useState('');
   const [confirmedTotal, setConfirmedTotal] = React.useState(0);
   const [confirmedPaymentMethod, setConfirmedPaymentMethod] = React.useState('');
-  const [confirmedWallet, setConfirmedWallet] = React.useState<'jazzcash' | 'easypesa' | null>(null);
+  const [confirmedWallet, setConfirmedWallet] = React.useState<'jazzcash' | 'easypaisa' | null>(null);
   const [confirmedWalletTid, setConfirmedWalletTid] = React.useState('');
+
+  // Prefill logged-in customer details when available
+  React.useEffect(() => {
+    if (isLoggedIn && profile) {
+      if (profile.email && !email) setEmail(profile.email);
+      const fullName = `${profile.first_name || ''} ${profile.last_name || ''}`.trim();
+      setGuestAddress((prev) => ({
+        ...prev,
+        name: prev.name || fullName,
+        phone: prev.phone || profile.phone || '',
+      }));
+    } else if (!isLoggedIn) {
+      setIsGuest(true);
+    }
+  }, [isLoggedIn, profile, email]);
 
   const [toastMessage, setToastMessage] = React.useState<string | null>(null);
   const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
@@ -59,16 +77,15 @@ export default function CheckoutPage() {
   const finalTotal = subtotal + shippingFee;
 
   const validateForm = () => {
-    if (isGuest) {
-      if (!email.trim() || !email.includes('@')) {
-        return 'Please enter a valid email address.';
-      }
-      if (!guestAddress.name.trim()) return 'Please enter recipient name.';
-      if (!guestAddress.street.trim()) return 'Please enter street address.';
-      if (!guestAddress.city.trim()) return 'Please enter city.';
-      if (!guestAddress.zip.trim()) return 'Please enter zip code.';
-      if (!guestAddress.phone.trim()) return 'Please enter contact phone number.';
+    const effectiveEmail = (email || profile?.email || '').trim();
+    if (isGuest && (!effectiveEmail || !effectiveEmail.includes('@'))) {
+      return 'Please enter a valid email address.';
     }
+    if (!guestAddress.name.trim()) return 'Please enter recipient name.';
+    if (!guestAddress.street.trim()) return 'Please enter street address.';
+    if (!guestAddress.city.trim()) return 'Please enter city.';
+    if (!guestAddress.zip.trim()) return 'Please enter zip code.';
+    if (!guestAddress.phone.trim()) return 'Please enter contact phone number.';
 
     if (paymentMethod === 'card') {
       const cleanNum = cardData.number.replace(/\s/g, '');
@@ -110,8 +127,9 @@ export default function CheckoutPage() {
     setSubmitting(true);
 
     const generatedId = `VLX-${Math.floor(100000 + Math.random() * 900000)}-${paymentMethod.toUpperCase()}`;
-    const customerName = guestAddress.name.trim();
-    const customerPhone = guestAddress.phone.trim();
+    const customerName = guestAddress.name.trim() || `${profile?.first_name || ''} ${profile?.last_name || ''}`.trim();
+    const customerEmail = (email || profile?.email || '').trim();
+    const customerPhone = guestAddress.phone.trim() || (profile?.phone || '');
     const shippingAddress = `${guestAddress.street.trim()}, ${guestAddress.city.trim()}, ${guestAddress.zip.trim()}`;
 
     const dateOptions: Intl.DateTimeFormatOptions = { year: 'numeric', month: 'long', day: '2-digit' };
@@ -121,18 +139,17 @@ export default function CheckoutPage() {
       ? (selectedWallet === 'jazzcash' ? 'JazzCash' : 'EasyPaisa')
       : paymentMethod === 'card' ? 'Card' : 'COD';
 
-    // Status: Mobile wallet starts as PENDING. COD/Card start as PROCESSING
-    const initialStatus = paymentMethod === 'wallet' ? 'PENDING' : 'PROCESSING';
-
     const orderPayload = {
       id: generatedId,
       customerName,
+      customerEmail,
       customerPhone,
       shippingAddress,
+      city: guestAddress.city.trim(),
       date: dateStr,
+      shippingFee,
       total: finalTotal,
       paymentMethod: mappedPaymentMethod,
-      status: initialStatus,
       itemsCount: cartItems.reduce((acc, item) => acc + item.quantity, 0),
       items: cartItems.map(item => ({
         id: item.id,
@@ -140,36 +157,45 @@ export default function CheckoutPage() {
         qty: item.quantity,
         price: item.price,
         image: item.image,
-        spec: item.brand || 'ElectroPulse'
+        spec: item.brand || ''
       })),
-      ...(paymentMethod === 'wallet' ? { walletPhone, walletTid } : {})
+      ...(paymentMethod === 'wallet' ? { walletPhone: walletPhone.trim(), walletTid: walletTid.trim() } : {})
     };
 
     try {
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json'
+      };
+      const { data: sessionData } = await supabaseClient.auth.getSession().catch(() => ({ data: { session: null } }));
+      if (sessionData?.session?.access_token) {
+        headers['Authorization'] = `Bearer ${sessionData.session.access_token}`;
+      }
+
       const res = await fetch('/api/orders', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
+        headers,
         body: JSON.stringify(orderPayload)
       });
 
+      const resData = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error('Failed to save order to database.');
+        throw new Error(resData.error || 'Failed to save order to database.');
       }
 
-      setOrderId(generatedId);
-      setConfirmedTotal(finalTotal);
+      setOrderId(resData?.order?.id || generatedId);
+      setConfirmedTotal(resData?.order?.total ?? finalTotal);
       setConfirmedPaymentMethod(paymentMethod);
       if (paymentMethod === 'wallet') {
         setConfirmedWallet(selectedWallet);
-        setConfirmedWalletTid(walletTid);
+        setConfirmedWalletTid(walletTid.trim());
       }
       setConfirmed(true);
       clearCart();
     } catch (err: unknown) {
       const errMsg = err instanceof Error ? err.message : String(err);
-      setErrorMsg(`Checkout Error: ${errMsg}`);
+      setErrorMsg(errMsg);
+      setToastMessage(errMsg);
+      setTimeout(() => setToastMessage(null), 5000);
     } finally {
       setSubmitting(false);
     }
@@ -345,6 +371,8 @@ export default function CheckoutPage() {
                 setWalletPhone={setWalletPhone}
                 walletTid={walletTid}
                 setWalletTid={setWalletTid}
+                userEmail={profile?.email || email}
+                userName={`${profile?.first_name || ''} ${profile?.last_name || ''}`.trim()}
               />
             </div>
 

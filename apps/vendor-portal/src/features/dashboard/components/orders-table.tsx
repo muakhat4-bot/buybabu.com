@@ -562,7 +562,12 @@ export function OrdersTable({
                   Confirm Delivery
                 </Button>
               )}
-              {selectedOrder.status === 'PENDING' && (
+              {selectedOrder.status === 'PENDING' && ['JazzCash', 'EasyPaisa'].includes(selectedOrder.paymentMethod) && (
+                <div className="flex-grow flex items-center justify-center h-10 px-4 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-500 text-[10px] font-black uppercase tracking-wider">
+                  Waiting for Admin Payment Verification
+                </div>
+              )}
+              {selectedOrder.status === 'PENDING' && !['JazzCash', 'EasyPaisa'].includes(selectedOrder.paymentMethod) && (
                 <Button
                   onClick={() => onConfirmPayment(selectedOrder.id)}
                   className="flex-grow text-[10px] font-black uppercase tracking-wider h-10 rounded-xl bg-emerald-600 hover:bg-emerald-700"

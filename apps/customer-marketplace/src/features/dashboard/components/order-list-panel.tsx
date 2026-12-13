@@ -350,6 +350,15 @@ export function OrderListPanel() {
                   <span className="text-muted-foreground block text-[10px] uppercase font-bold tracking-wide">Date Placed</span>
                   <span className="text-foreground font-semibold">{order.date}</span>
                 </div>
+                {order.paymentMethod && (
+                  <div>
+                    <span className="text-muted-foreground block text-[10px] uppercase font-bold tracking-wide">Payment</span>
+                    <span className="text-foreground font-semibold">
+                      {order.paymentMethod}
+                      {order.walletTid ? ` (TID: ${order.walletTid})` : ''}
+                    </span>
+                  </div>
+                )}
                 <div>
                   <span className="text-muted-foreground block text-[10px] uppercase font-bold tracking-wide">Grand Total</span>
                   <span className="text-primary font-bold">PKR {order.total.toLocaleString()}</span>

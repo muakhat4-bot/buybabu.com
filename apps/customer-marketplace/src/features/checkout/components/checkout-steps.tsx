@@ -38,12 +38,14 @@ interface CheckoutStepsProps {
   setPaymentMethod: (method: 'card' | 'cod' | 'wallet') => void;
   cardData: { number: string; expiry: string; cvc: string };
   setCardData: React.Dispatch<React.SetStateAction<{ number: string; expiry: string; cvc: string }>>;
-  selectedWallet: 'jazzcash' | 'easypesa';
-  setSelectedWallet: (wallet: 'jazzcash' | 'easypesa') => void;
+  selectedWallet: 'jazzcash' | 'easypaisa';
+  setSelectedWallet: (wallet: 'jazzcash' | 'easypaisa') => void;
   walletPhone: string;
   setWalletPhone: (val: string) => void;
   walletTid: string;
   setWalletTid: (val: string) => void;
+  userEmail?: string;
+  userName?: string;
 }
 
 export function CheckoutSteps({
@@ -64,6 +66,8 @@ export function CheckoutSteps({
   setWalletPhone,
   walletTid,
   setWalletTid,
+  userEmail,
+  userName,
 }: CheckoutStepsProps) {
   const savedAddresses: Address[] = [];
 
@@ -132,7 +136,10 @@ export function CheckoutSteps({
           </div>
         ) : (
           <div className="text-xs md:text-sm space-y-1 text-muted-foreground">
-            <p>Checking out with your BuyBabu account</p>
+            <p>Checking out as: <strong className="text-foreground">{userName || 'BuyBabu Customer'}</strong></p>
+            {userEmail && (
+              <p>Email: <span className="font-semibold text-foreground/80">{userEmail}</span></p>
+            )}
           </div>
         )}
       </Card>
@@ -146,7 +153,7 @@ export function CheckoutSteps({
           <h3 className="font-bold text-sm text-foreground uppercase tracking-wider">Shipping Address</h3>
         </div>
 
-        {isGuest ? (
+        {(isGuest || savedAddresses.length === 0) ? (
           <div className="space-y-3">
             <div className="space-y-1.5">
               <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Full Name</label>
@@ -338,9 +345,9 @@ export function CheckoutSteps({
                 
                 <button
                   type="button"
-                  onClick={() => setSelectedWallet('easypesa')}
+                  onClick={() => setSelectedWallet('easypaisa')}
                   className={`p-3.5 rounded-xl border flex flex-col items-center justify-center gap-1.5 transition-all duration-200 ${
-                    selectedWallet === 'easypesa'
+                    selectedWallet === 'easypaisa'
                       ? 'border-primary bg-primary/[0.02] ring-2 ring-primary/25'
                       : 'border-border bg-secondary/10 hover:border-foreground/30'
                   }`}

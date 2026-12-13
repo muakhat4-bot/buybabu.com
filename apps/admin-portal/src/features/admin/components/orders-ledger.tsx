@@ -11,6 +11,10 @@ export interface GlobalOrder {
   total: number;
   status: 'PENDING' | 'PROCESSING' | 'READY_TO_SHIP' | 'SHIPPED' | 'DELIVERED' | 'RETURN_REQUESTED' | 'RETURN_APPROVED' | 'RETURNED' | 'REFUNDED' | 'CANCELLED';
   escrowStatus: 'SECURED_HOLD' | 'RELEASED' | 'REFUNDED';
+  paymentMethod?: string;
+  paymentStatus?: string;
+  walletPhone?: string;
+  walletTid?: string;
   itemsCount: number;
   items?: Array<{ name: string; qty: number; price: number }>;
   returnReason?: string;
@@ -19,6 +23,8 @@ export interface GlobalOrder {
 
 interface OrdersLedgerProps {
   orders: GlobalOrder[];
+  onApprovePayment?: (id: string) => void;
+  onRejectPayment?: (id: string) => void;
   onApproveReturn?: (id: string) => void;
   onRejectReturn?: (id: string) => void;
   onMarkReturned?: (id: string) => void;
@@ -27,6 +33,8 @@ interface OrdersLedgerProps {
 
 export function OrdersLedger({
   orders,
+  onApprovePayment,
+  onRejectPayment,
   onApproveReturn,
   onRejectReturn,
   onMarkReturned,
@@ -330,6 +338,27 @@ export function OrdersLedger({
                   </div>
                 </div>
 
+                {selectedOrder.paymentMethod && (
+                  <div className="grid grid-cols-3 gap-3 text-xs font-semibold bg-amber-500/5 border border-amber-500/15 rounded-xl p-4">
+                    <div>
+                      <span className="text-[9px] font-black uppercase tracking-wider text-amber-500 block">Payment Method</span>
+                      <p className="text-foreground font-bold mt-0.5">{selectedOrder.paymentMethod}</p>
+                    </div>
+                    {['JazzCash', 'EasyPaisa'].includes(selectedOrder.paymentMethod) && (
+                      <>
+                        <div>
+                          <span className="text-[9px] font-black uppercase tracking-wider text-amber-500 block">Sender Wallet Phone</span>
+                          <p className="text-foreground font-mono font-bold mt-0.5">{selectedOrder.walletPhone || 'N/A'}</p>
+                        </div>
+                        <div>
+                          <span className="text-[9px] font-black uppercase tracking-wider text-amber-500 block">Transaction ID (TID)</span>
+                          <p className="text-foreground font-mono font-bold mt-0.5">{selectedOrder.walletTid || 'N/A'}</p>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                )}
+
                 <div className="bg-secondary/15 border border-border/60 rounded-xl p-4 space-y-3">
                   <div>
                     <span className="text-[9px] font-black uppercase tracking-wider text-muted-foreground block">Escrow Hold Status</span>
@@ -384,6 +413,23 @@ export function OrdersLedger({
             </div>
             
             <div className="border-t border-border/60 pt-4 flex space-x-2 mt-6">
+              {selectedOrder.status === 'PENDING' && ['JazzCash', 'EasyPaisa'].includes(selectedOrder.paymentMethod || '') && (
+                <>
+                  <Button
+                    onClick={() => onApprovePayment && onApprovePayment(selectedOrder.id)}
+                    className="flex-grow text-[10px] font-black uppercase tracking-wider h-10 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white"
+                  >
+                    Approve Payment
+                  </Button>
+                  <Button
+                    onClick={() => onRejectPayment && onRejectPayment(selectedOrder.id)}
+                    variant="outline"
+                    className="flex-grow text-[10px] font-black uppercase tracking-wider h-10 rounded-xl border-rose-500/30 text-rose-500 hover:bg-rose-500/10"
+                  >
+                    Reject Payment
+                  </Button>
+                </>
+              )}
               {selectedOrder.status === 'RETURN_REQUESTED' && (
                 <>
                   <Button

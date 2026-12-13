@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { supabaseAdmin, OrderStatus, PaymentMethod } from '@villex/supabase';
+import { supabaseAdmin, OrderStatus, PaymentMethod, PaymentStatus } from '@villex/supabase';
 
 export const dynamic = 'force-dynamic';
 
@@ -367,6 +367,29 @@ export async function PUT(request: Request) {
         return NextResponse.json({ success: false, error: 'Delivered orders cannot transition back to pending or processing' }, { status: 400 });
       }
 
+      // Block vendors from self-confirming PENDING JazzCash/EasyPaisa wallet payments
+      const { data: orderPayment } = await supabaseAdmin
+        .from('payments')
+        .select('id, payment_method, status')
+        .eq('order_id', order.id)
+        .maybeSingle();
+
+      const isPlatformWallet =
+        orderPayment?.payment_method === PaymentMethod.JAZZCASH ||
+        orderPayment?.payment_method === PaymentMethod.EASYPAISA;
+
+      if (
+        oldStatus === OrderStatus.PENDING &&
+        isPlatformWallet &&
+        nextStatus !== OrderStatus.PENDING &&
+        nextStatus !== OrderStatus.CANCELLED
+      ) {
+        return NextResponse.json(
+          { success: false, error: 'Forbidden: JazzCash/EasyPaisa payments must be verified by Super Admin first.' },
+          { status: 403 }
+        );
+      }
+
       // Update ONLY this vendor's order items that have not yet transitioned to nextStatus
       const { data: transitionedItems, error: updateItemsError } = await supabaseAdmin
         .from('order_items')
@@ -457,6 +480,17 @@ export async function PUT(request: Request) {
         }
 
         if (nextStatus === OrderStatus.CANCELLED && oldStatus !== OrderStatus.CANCELLED) {
+          if (orderPayment) {
+            const nextPayStatus =
+              orderPayment.status === PaymentStatus.COMPLETED
+                ? PaymentStatus.REFUNDED
+                : PaymentStatus.FAILED;
+            await supabaseAdmin
+              .from('payments')
+              .update({ status: nextPayStatus })
+              .eq('id', orderPayment.id);
+          }
+
           const alreadyRefunded = transactions.some((t: any) => t.orderId === freshOrder.order_number && t.type === 'REFUND');
           if (!alreadyRefunded) {
             if (oldStatus === OrderStatus.DELIVERED) {

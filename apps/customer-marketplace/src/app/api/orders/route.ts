@@ -490,19 +490,55 @@ export async function POST(request: Request) {
       });
     }
 
-    const shippingFee = body.shippingFee !== undefined ? Number(body.shippingFee) : 0;
+    const shippingFee = 250; // Authoritative server-controlled flat shipping fee (PKR 250)
     const finalTotalAmount = calculatedSubtotal + shippingFee;
 
-    // 4. Order and Payment Status Mapping
-    let orderStatus: OrderStatus = OrderStatus.PENDING;
-    if (body.status === 'PROCESSING') orderStatus = OrderStatus.PROCESSING;
-    if (body.status === 'SHIPPED') orderStatus = OrderStatus.SHIPPED;
-    if (body.status === 'DELIVERED') orderStatus = OrderStatus.DELIVERED;
-    if (body.status === 'CANCELLED') orderStatus = OrderStatus.CANCELLED;
+    // 4. Order and Payment Status Mapping (always PENDING on creation)
+    const orderStatus: OrderStatus = OrderStatus.PENDING;
 
     let payMethod: PaymentMethod = PaymentMethod.COD;
     if (body.paymentMethod === 'EasyPaisa' || body.paymentMethod === PaymentMethod.EASYPAISA) payMethod = PaymentMethod.EASYPAISA;
     if (body.paymentMethod === 'JazzCash' || body.paymentMethod === PaymentMethod.JAZZCASH) payMethod = PaymentMethod.JAZZCASH;
+
+    const isWalletPayment = payMethod === PaymentMethod.JAZZCASH || payMethod === PaymentMethod.EASYPAISA;
+    let validatedWalletPhone: string | null = null;
+    let validatedWalletTid: string | null = null;
+
+    if (isWalletPayment) {
+      const cleanPhone = String(body.walletPhone || '').replace(/\s/g, '').trim();
+      const cleanTid = String(body.walletTid || '').replace(/\s/g, '').trim();
+
+      if (!/^03\d{9}$/.test(cleanPhone)) {
+        return NextResponse.json(
+          { success: false, error: 'Please provide a valid 11-digit Pakistani mobile number starting with 03.' },
+          { status: 400 }
+        );
+      }
+
+      if (!/^\d{12}$/.test(cleanTid)) {
+        return NextResponse.json(
+          { success: false, error: 'Please provide a valid 12-digit Transaction ID (TID).' },
+          { status: 400 }
+        );
+      }
+
+      const { data: existingTid, error: tidCheckErr } = await supabaseAdmin
+        .from('payments')
+        .select('id')
+        .eq('transaction_id', cleanTid)
+        .maybeSingle();
+
+      if (tidCheckErr) throw tidCheckErr;
+      if (existingTid) {
+        return NextResponse.json(
+          { success: false, error: 'This Transaction ID has already been used.' },
+          { status: 409 }
+        );
+      }
+
+      validatedWalletPhone = cleanPhone;
+      validatedWalletTid = cleanTid;
+    }
 
     // 5. Create Parent Order
     const orderId = randomUUID();
@@ -531,8 +567,8 @@ export async function POST(request: Request) {
 
     if (orderError) throw orderError;
 
-    // 6. Create Payment Record
-    const paymentStatus = (orderStatus === OrderStatus.DELIVERED || body.walletTid) ? PaymentStatus.COMPLETED : PaymentStatus.PENDING;
+    // 6. Create Payment Record (always PENDING; rollback order on failure)
+    const paymentStatus = PaymentStatus.PENDING;
 
     const { error: paymentError } = await supabaseAdmin
       .from('payments')
@@ -542,12 +578,25 @@ export async function POST(request: Request) {
         payment_method: payMethod,
         amount: finalTotalAmount,
         status: paymentStatus,
-        transaction_id: body.walletTid || null,
-        gateway_response: body.walletPhone ? { phone: body.walletPhone, tid: body.walletTid } : {}
+        transaction_id: isWalletPayment ? validatedWalletTid : null,
+        gateway_response: isWalletPayment
+          ? { phone: validatedWalletPhone, tid: validatedWalletTid }
+          : {}
       });
 
     if (paymentError) {
-      console.warn('Payment insert warning:', paymentError.message);
+      await supabaseAdmin.from('orders').delete().eq('id', order.id);
+      if (paymentError.code === '23505') {
+        return NextResponse.json(
+          { success: false, error: 'This Transaction ID has already been used.' },
+          { status: 409 }
+        );
+      }
+      console.error('Payment insert error:', paymentError.message);
+      return NextResponse.json(
+        { success: false, error: 'Failed to record payment. Please try again.' },
+        { status: 500 }
+      );
     }
 
     // 7. Insert Order Items & Decrement Stock / Promotional Allocations
@@ -570,6 +619,13 @@ export async function POST(request: Request) {
 
       if (itemInsertErr) {
         console.error('Order item insert error:', itemInsertErr);
+        await supabaseAdmin.from('order_items').delete().eq('order_id', order.id);
+        await supabaseAdmin.from('payments').delete().eq('order_id', order.id);
+        await supabaseAdmin.from('orders').delete().eq('id', order.id);
+        return NextResponse.json(
+          { success: false, error: 'Failed to create order items. Please try again.' },
+          { status: 500 }
+        );
       }
 
       // Decrement inventory quantity
@@ -766,6 +822,62 @@ export async function PUT(request: Request) {
         .eq('order_id', order.id);
 
       if (updateItemsError) throw updateItemsError;
+
+      // Sync payments.status on cancellation (COMPLETED -> REFUNDED, PENDING -> FAILED)
+      const { data: existingPayment } = await supabaseAdmin
+        .from('payments')
+        .select('id, status')
+        .eq('order_id', order.id)
+        .maybeSingle();
+
+      if (existingPayment) {
+        const nextPayStatus =
+          existingPayment.status === PaymentStatus.COMPLETED
+            ? PaymentStatus.REFUNDED
+            : PaymentStatus.FAILED;
+        await supabaseAdmin
+          .from('payments')
+          .update({ status: nextPayStatus })
+          .eq('id', existingPayment.id);
+      }
+
+      // Reverse vendor wallets for cancelled items
+      const vendorReversals = new Map<string, { gross: number; commission: number; net: number }>();
+      for (const item of items) {
+        if (!item.vendor_id) continue;
+        const gross = Number(item.subtotal || 0);
+        const comm = Number(item.commission_fee || 0);
+        const net = gross - comm;
+        const prev = vendorReversals.get(item.vendor_id) || { gross: 0, commission: 0, net: 0 };
+        vendorReversals.set(item.vendor_id, {
+          gross: prev.gross + gross,
+          commission: prev.commission + comm,
+          net: prev.net + net,
+        });
+      }
+
+      for (const [vendorId, rev] of vendorReversals.entries()) {
+        try {
+          const { data: currentVendor } = await supabaseAdmin
+            .from('vendors')
+            .select('wallet')
+            .eq('id', vendorId)
+            .maybeSingle();
+
+          if (currentVendor?.wallet) {
+            const wallet = currentVendor.wallet as any;
+            wallet.pendingBalance = Math.max(0, Number(wallet.pendingBalance || 0) - rev.net);
+            wallet.lifetimeSales = Math.max(0, Number(wallet.lifetimeSales || 0) - rev.gross);
+            wallet.lifetimeCommission = Math.max(0, Number(wallet.lifetimeCommission || 0) - rev.commission);
+            await supabaseAdmin
+              .from('vendors')
+              .update({ wallet })
+              .eq('id', vendorId);
+          }
+        } catch (walletErr) {
+          console.warn('Vendor wallet cancellation reversal warning:', walletErr);
+        }
+      }
 
       return NextResponse.json({ success: true, status: 'CANCELLED' });
     }

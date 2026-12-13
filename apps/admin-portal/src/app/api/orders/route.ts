@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { supabaseAdmin, OrderStatus, PaymentMethod } from '@villex/supabase';
+import { supabaseAdmin, OrderStatus, PaymentMethod, PaymentStatus } from '@villex/supabase';
 import { isAuthorizedAdmin, unauthorizedResponse } from '@/lib/admin-auth';
 
 export const dynamic = 'force-dynamic';
@@ -60,6 +60,7 @@ export async function GET(request: Request) {
         date: new Date(o.created_at).toISOString().split('T')[0],
         total: Number(o.total_amount),
         paymentMethod: payMethodStr,
+        paymentStatus: payment?.status || 'PENDING',
         status: statusStr,
         itemsCount: items.reduce((acc: number, item: any) => acc + item.quantity, 0),
         walletPhone: (payment?.gateway_response as any)?.phone || undefined,
@@ -101,14 +102,21 @@ export async function PUT(request: Request) {
     }
 
     const oldStatus = order.order_status;
-    
+    const paymentAction = body.paymentAction as 'APPROVE_PAYMENT' | 'REJECT_PAYMENT' | undefined;
+
     // Map new status
     let newStatus = oldStatus;
-    if (body.status === 'PENDING') newStatus = OrderStatus.PENDING;
-    if (body.status === 'PROCESSING') newStatus = OrderStatus.PROCESSING;
-    if (body.status === 'SHIPPED') newStatus = OrderStatus.SHIPPED;
-    if (body.status === 'DELIVERED') newStatus = OrderStatus.DELIVERED;
-    if (body.status === 'CANCELLED' || body.status === 'REFUNDED') newStatus = OrderStatus.CANCELLED;
+    if (paymentAction === 'APPROVE_PAYMENT') {
+      newStatus = OrderStatus.PROCESSING;
+    } else if (paymentAction === 'REJECT_PAYMENT') {
+      newStatus = OrderStatus.CANCELLED;
+    } else {
+      if (body.status === 'PENDING') newStatus = OrderStatus.PENDING;
+      if (body.status === 'PROCESSING') newStatus = OrderStatus.PROCESSING;
+      if (body.status === 'SHIPPED') newStatus = OrderStatus.SHIPPED;
+      if (body.status === 'DELIVERED') newStatus = OrderStatus.DELIVERED;
+      if (body.status === 'CANCELLED' || body.status === 'REFUNDED') newStatus = OrderStatus.CANCELLED;
+    }
 
     // Update order
     const { error: updateOrderError } = await supabaseAdmin
@@ -125,6 +133,54 @@ export async function PUT(request: Request) {
       .eq('order_id', order.id);
 
     if (updateItemsError) throw updateItemsError;
+
+    // Sync payment status on APPROVE_PAYMENT, REJECT_PAYMENT, or CANCELLED
+    const { data: existingPayment } = await supabaseAdmin
+      .from('payments')
+      .select('id, status')
+      .eq('order_id', order.id)
+      .maybeSingle();
+
+    if (existingPayment) {
+      if (paymentAction === 'APPROVE_PAYMENT') {
+        await supabaseAdmin
+          .from('payments')
+          .update({ status: PaymentStatus.COMPLETED })
+          .eq('id', existingPayment.id);
+      } else if (paymentAction === 'REJECT_PAYMENT' || newStatus === OrderStatus.CANCELLED) {
+        const nextPayStatus =
+          existingPayment.status === PaymentStatus.COMPLETED
+            ? PaymentStatus.REFUNDED
+            : PaymentStatus.FAILED;
+        await supabaseAdmin
+          .from('payments')
+          .update({ status: nextPayStatus })
+          .eq('id', existingPayment.id);
+      }
+    }
+
+    // Restore inventory on REJECT_PAYMENT or CANCELLED transition
+    if ((paymentAction === 'REJECT_PAYMENT' || newStatus === OrderStatus.CANCELLED) && oldStatus !== OrderStatus.CANCELLED) {
+      for (const item of order.order_items || []) {
+        if (item.variant_id) {
+          try {
+            const { data: inv } = await supabaseAdmin
+              .from('inventories')
+              .select('id, quantity')
+              .eq('variant_id', item.variant_id)
+              .maybeSingle();
+            if (inv) {
+              await supabaseAdmin
+                .from('inventories')
+                .update({ quantity: (inv.quantity || 0) + item.quantity })
+                .eq('id', inv.id);
+            }
+          } catch (invErr) {
+            console.warn('Admin stock restoration warning:', invErr);
+          }
+        }
+      }
+    }
 
     // Handle wallet transitions if status changed
     if (newStatus !== oldStatus) {
