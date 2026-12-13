@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import { SidebarNav } from '../features/dashboard/components/sidebar-nav';
+import { PwaInstallButton } from '../components/pwa-install-button';
 import { StatsGrid, StatTrend } from '../features/dashboard/components/stats-grid';
 import { RevenueChart } from '../features/dashboard/components/revenue-chart';
 import { OrdersTable, Order } from '../features/dashboard/components/orders-table';
@@ -1560,6 +1561,7 @@ export default function Home() {
 
           {/* Right: Actions, Notifications and Profile */}
           <div className="flex items-center space-x-4">
+            <PwaInstallButton appName="BuyBabu Merchant" variant="portal" />
             {/* Store Status Toggle */}
             <div className="flex items-center space-x-2 bg-secondary/30 px-3.5 py-1.5 rounded-xl border border-border/80">
               <span className="text-[10px] font-black uppercase tracking-wider text-muted-foreground hidden lg:inline">

@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import { Sidebar } from '../features/admin/components/sidebar';
+import { PwaInstallButton } from '../components/pwa-install-button';
 import { StatsOverview } from '../features/admin/components/stats-overview';
 import { VendorManagement, Vendor } from '../features/admin/components/vendor-management';
 import { CustomerManagement, Customer } from '../features/admin/components/customer-management';
@@ -994,6 +995,7 @@ export default function AdminDashboard() {
 
           {/* Right: Escrow indicator alerts and Profile Info */}
           <div className="flex items-center space-x-4">
+            <PwaInstallButton appName="BuyBabu Super Admin" variant="portal" />
             {/* Escrow Buffer indicator */}
             <div className="hidden lg:flex items-center space-x-2 bg-emerald-500/10 px-3.5 py-1.5 rounded-xl border border-emerald-500/20 text-emerald-500 text-[10px] font-black uppercase tracking-wider">
               <span className="w-2 h-2 bg-emerald-500 rounded-full animate-ping" />

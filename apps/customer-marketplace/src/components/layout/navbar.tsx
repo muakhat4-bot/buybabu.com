@@ -7,6 +7,7 @@ import { MegaMenu } from './mega-menu';
 import { CartDrawer } from './cart-drawer';
 import { useCart } from '@/features/checkout/context/cart-context';
 import { useCustomerAuth } from '@/context/customer-auth-context';
+import { PwaInstallButton } from '@/components/pwa-install-button';
 
 export function Navbar() {
   const [isMegaMenuOpen, setIsMegaMenuOpen] = React.useState(false);
@@ -44,17 +45,8 @@ export function Navbar() {
               </div>
             </Link>
 
-            {/* Delivery Location Pill (Amazon style) */}
-            <div className="hidden xl:flex items-center gap-1.5 text-xs text-white/95 cursor-default hover:text-white">
-              <svg className="w-4 h-4 text-white flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
-              </svg>
-              <div className="flex flex-col leading-tight">
-                <span className="text-[10px] text-white/80 font-normal">Deliver to</span>
-                <span className="font-bold text-white">Pakistan</span>
-              </div>
-            </div>
+            {/* Install App Button (replaces Deliver to Pakistan) */}
+            <PwaInstallButton appName="BuyBabu" variant="marketplace" />
           </div>
 
           {/* Search Bar with autocomplete suggestions dropdown */}
