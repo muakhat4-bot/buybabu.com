@@ -807,9 +807,9 @@ export default function AdminDashboard() {
           <div className="relative w-full max-w-[420px]">
             {/* Logo */}
             <div className="flex flex-col items-center mb-8">
-              <div className="flex items-center gap-3 mb-3">
+              <div className="bg-[#F97316] rounded-xl px-4 py-2 shadow-sm flex items-center gap-3 mb-3">
                 <img
-                  src="/buybabu-logo.png"
+                  src="/buybabu-logo-orange.png"
                   alt="Buy Babu"
                   className="h-10 w-auto object-contain select-none"
                 />

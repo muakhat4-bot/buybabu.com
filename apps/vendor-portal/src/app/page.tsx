@@ -12,7 +12,7 @@ import { ProductForm, ProductFormData } from '../features/dashboard/components/p
 import { ShippingDialog } from '../features/dashboard/components/shipping-dialog';
 import { VerificationHub, VerificationDocs } from '../features/dashboard/components/verification-hub';
 import { SubscriptionPlans, PlanTier, BillingCycle } from '../features/dashboard/components/subscription-plans';
-import { Button, Card, Input, Logo } from '@villex/ui';
+import { Button, Card, Input } from '@villex/ui';
 import { useAuth } from '../context/vendor-auth-context';
 import { WalletPanel, WalletData } from '../features/dashboard/components/wallet-panel';
 import { MediaPanel } from '../features/dashboard/components/media-panel';
@@ -1145,7 +1145,13 @@ export default function Home() {
 
         <Card className="w-full max-w-md bg-card border-border shadow-2xl relative z-10 p-8 rounded-2xl flex flex-col space-y-6">
           <div className="flex flex-col items-center text-center space-y-2">
-            <Logo size="lg" className="mb-4" />
+            <div className="bg-[#F97316] rounded-xl px-4 py-2 shadow-sm mb-4 inline-flex items-center">
+              <img
+                src="/buybabu-logo-orange.png"
+                alt="Buy Babu"
+                className="h-10 w-auto object-contain select-none"
+              />
+            </div>
             <h1 className="text-2xl font-black uppercase tracking-wider text-foreground">
               Merchant Login
             </h1>

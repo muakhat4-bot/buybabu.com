@@ -1,7 +1,6 @@
 'use client';
 
 import * as React from 'react';
-import { LogoIcon } from '@villex/ui';
 
 interface SidebarProps {
   activeTab: string;
@@ -131,7 +130,7 @@ export function Sidebar({ activeTab, setActiveTab, pendingVendorsCount, pendingP
     <div className="flex flex-col space-y-6 h-full">
       {/* Brand logo */}
       <div className="flex items-center space-x-2.5 px-3">
-        <LogoIcon size="md" />
+        <img src="/icon-192.png" alt="Buy Babu" className="w-9 h-9 rounded-lg shadow-sm object-cover shrink-0" />
         <div>
           <span className="text-sm font-black tracking-wider block text-foreground uppercase">
             BUY BABU

@@ -36,9 +36,9 @@ export function Navbar() {
           {/* Brand Logo & Deliver To */}
           <div className="flex items-center gap-4 sm:gap-6 flex-shrink-0">
             <Link href="/" className="flex items-center focus:outline-none group">
-              <div className="bg-white/95 rounded-lg px-2.5 py-1 sm:px-3 sm:py-1.5 shadow-sm group-hover:bg-white transition-colors flex items-center">
+              <div className="bg-[#F97316] rounded-lg px-2.5 py-1 sm:px-3 sm:py-1.5 shadow-sm group-hover:bg-[#ea580c] transition-colors flex items-center">
                 <img
-                  src="/buybabu-logo.png"
+                  src="/buybabu-logo-orange.png"
                   alt="Buy Babu"
                   className="h-7 sm:h-8 md:h-9 w-auto object-contain select-none"
                 />

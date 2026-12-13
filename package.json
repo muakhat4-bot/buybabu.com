@@ -34,6 +34,10 @@
     "cross-spawn": ">=7.1.0",
     "flatted": ">=3.5.0",
     "terser": ">=5.51.3",
+    "js-yaml@^3.0.0": ">=3.15.3",
+    "js-yaml@^4.0.0": ">=4.3.3",
+    "form-data": ">=4.0.7",
+    "minimatch@^11.0.0": ">=11.0.10",
     "next": {
       "postcss": "^8.5.32"
     },
@@ -50,41 +54,41 @@
     "@jest/reporters": {
       "glob": "^14.0.6",
       "minimatch": {
-        ".": "^11.0.9",
+        ".": "^11.0.10",
         "brace-expansion": "^5.1.0"
       }
     },
     "@nestjs/cli": {
       "glob": "^14.0.6",
       "minimatch": {
-        ".": "^11.0.9",
+        ".": "^11.0.10",
         "brace-expansion": "^5.1.0"
       }
     },
     "@typescript-eslint/typescript-estree": {
       "minimatch": {
-        ".": "^11.0.9",
+        ".": "^11.0.10",
         "brace-expansion": "^5.1.0"
       }
     },
     "jest-config": {
       "glob": "^14.0.6",
       "minimatch": {
-        ".": "^11.0.9",
+        ".": "^11.0.10",
         "brace-expansion": "^5.1.0"
       }
     },
     "jest-runtime": {
       "glob": "^14.0.6",
       "minimatch": {
-        ".": "^11.0.9",
+        ".": "^11.0.10",
         "brace-expansion": "^5.1.0"
       }
     },
     "test-exclude": {
       "glob": "^14.0.6",
       "minimatch": {
-        ".": "^11.0.9",
+        ".": "^11.0.10",
         "brace-expansion": "^5.1.0"
       }
     }
