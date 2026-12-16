@@ -9,25 +9,25 @@
     "lint": "next lint"
   },
   "dependencies": {
-    "next": "^15.1.0",
-    "react": "^19.0.0",
-    "react-dom": "^19.0.0",
-    "@villex/types": "*",
+    "@villex/design-system": "*",
     "@villex/sdk": "*",
+    "@villex/supabase": "*",
+    "@villex/types": "*",
     "@villex/ui": "*",
     "@villex/utils": "*",
-    "@villex/design-system": "*",
-    "@villex/supabase": "*"
+    "next": "^15.5.31",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
   },
   "devDependencies": {
     "@types/node": "^20.12.7",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
+    "autoprefixer": "^10.4.19",
     "eslint": "^9.0.0",
     "eslint-config-next": "^15.1.0",
-    "tailwindcss": "^3.4.1",
-    "autoprefixer": "^10.4.19",
     "postcss": "^8.5.32",
+    "tailwindcss": "^3.4.1",
     "typescript": "^5.4.5"
   }
 }
