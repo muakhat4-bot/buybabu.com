@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@villex/supabase';
+import { sanitizeProductImages } from '@/lib/image-url';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,7 +25,17 @@ export async function GET() {
     const { data: dbDeals, error } = await supabaseAdmin
       .from('flash_deals')
       .select(`
-        *,
+        id,
+        product_id,
+        variant_id,
+        deal_price,
+        promotional_stock,
+        sold_count,
+        reserved_stock,
+        starts_at,
+        ends_at,
+        status,
+        is_active,
         products!inner (
           id,
           name,
@@ -77,8 +88,7 @@ export async function GET() {
     const mappedDeals = dbDeals.map((d: any) => {
       const product = d.products;
       const variant = d.product_variants;
-      const imagesObj = (product.images as any) || { main: '', gallery: [] };
-      const mainImage = imagesObj.main || (Array.isArray(imagesObj) ? imagesObj[0] : '') || 'https://images.unsplash.com/photo-1531403009284-440f080d1e12?w=500&auto=format&fit=crop&q=80';
+      const { mainImage, images } = sanitizeProductImages(product.images, product.id);
 
       const originalPrice = Number(variant?.price || d.deal_price || 0);
       const dealPrice = Number(d.deal_price || 0);
@@ -97,7 +107,7 @@ export async function GET() {
         brand: product.brand || 'Generic',
         description: product.description || '',
         image: mainImage,
-        images: [mainImage, ...(imagesObj.gallery || [])],
+        images,
         price: dealPrice,
         originalPrice,
         oldPrice: originalPrice,

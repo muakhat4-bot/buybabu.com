@@ -8,12 +8,26 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const { request } = event;
-  const url = new URL(request.url);
 
-  // Strictly bypass /api/* and non-GET requests (network-only, zero stale data)
-  if (request.method !== 'GET' || url.pathname.startsWith('/api/')) {
+  // Never intercept navigation/document requests, non-GET requests, or
+  // only-if-cached non-same-origin requests (prevents Chrome ERR_FAILED).
+  if (
+    request.mode === 'navigate' ||
+    request.destination === 'document' ||
+    request.method !== 'GET' ||
+    (request.cache === 'only-if-cached' && request.mode !== 'same-origin')
+  ) {
     return;
   }
 
-  event.respondWith(fetch(request));
+  const url = new URL(request.url);
+
+  // Strictly bypass cross-origin requests and /api/* routes (network-only, zero stale data)
+  if (url.origin !== self.location.origin || url.pathname.startsWith('/api/')) {
+    return;
+  }
+
+  event.respondWith(
+    fetch(request).catch(() => Response.error())
+  );
 });

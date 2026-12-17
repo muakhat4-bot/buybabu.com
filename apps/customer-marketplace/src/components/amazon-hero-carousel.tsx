@@ -233,10 +233,16 @@ const PROMO_CARDS: PromoCard[] = [
 
 export function AmazonHeroCarousel() {
   const cardCount = PROMO_CARDS.length;
-  // Duplicate array 3 times for seamless infinite circular wrapping
-  const allCards = React.useMemo(() => [...PROMO_CARDS, ...PROMO_CARDS, ...PROMO_CARDS], []);
-  
-  const [currentIndex, setCurrentIndex] = React.useState(cardCount); // Start at index 12 (middle set)
+  const [isMobile, setIsMobile] = React.useState(false);
+
+  // On mobile, render 1x cards (12 cards) to cut DOM nodes & images by 67%;
+  // on tablet/desktop, duplicate 3x for seamless infinite circular wrapping.
+  const allCards = React.useMemo(
+    () => (isMobile ? PROMO_CARDS : [...PROMO_CARDS, ...PROMO_CARDS, ...PROMO_CARDS]),
+    [isMobile]
+  );
+
+  const [currentIndex, setCurrentIndex] = React.useState(cardCount); // Start at index 12 (middle set on desktop)
   const [isTransitioning, setIsTransitioning] = React.useState(true);
   const [isPaused, setIsPaused] = React.useState(false);
   const isPausedRef = React.useRef(false);
@@ -251,15 +257,23 @@ export function AmazonHeroCarousel() {
     setIsPaused(paused);
   }, []);
 
-  // Measure card width responsively
+  // Measure card width & mobile viewport responsively
   const measureCard = React.useCallback(() => {
+    const mobileNow = typeof window !== 'undefined' && window.innerWidth < 640;
+    setIsMobile((prev) => {
+      if (prev !== mobileNow) {
+        setIsTransitioning(false);
+        setCurrentIndex(mobileNow ? 0 : cardCount);
+      }
+      return mobileNow;
+    });
     if (trackRef.current && trackRef.current.children.length > 0) {
       const firstCard = trackRef.current.children[0] as HTMLElement;
       if (firstCard && firstCard.offsetWidth > 0) {
         setCardWidth(firstCard.offsetWidth);
       }
     }
-  }, []);
+  }, [cardCount]);
 
   React.useEffect(() => {
     measureCard();
@@ -271,14 +285,14 @@ export function AmazonHeroCarousel() {
   const handleNext = React.useCallback(() => {
     if (isPausedRef.current) return;
     setIsTransitioning(true);
-    setCurrentIndex((prev) => prev + 1);
-  }, []);
+    setCurrentIndex((prev) => (isMobile ? (prev + 1) % cardCount : prev + 1));
+  }, [isMobile, cardCount]);
 
   // Advance left-to-right (previous slide)
   const handlePrev = React.useCallback(() => {
     setIsTransitioning(true);
-    setCurrentIndex((prev) => prev - 1);
-  }, []);
+    setCurrentIndex((prev) => (isMobile ? (prev - 1 + cardCount) % cardCount : prev - 1));
+  }, [isMobile, cardCount]);
 
   // Auto-advance every 3 seconds (3000ms), paused when hovered or interacting
   React.useEffect(() => {
@@ -304,8 +318,9 @@ export function AmazonHeroCarousel() {
     };
   }, [isPaused, handleNext]);
 
-  // Seamless jump without animation when boundaries are exceeded
+  // Seamless jump without animation when boundaries are exceeded (desktop/tablet)
   const handleTransitionEnd = () => {
+    if (isMobile) return;
     if (currentIndex >= cardCount * 2) {
       // Reached the end of the second set, jump back to middle set
       setIsTransitioning(false);
@@ -397,7 +412,7 @@ export function AmazonHeroCarousel() {
                         {card.tag}
                       </span>
                       {card.badge && (
-                        <span className="text-[10px] font-black bg-white/20 text-white backdrop-blur-sm px-2 py-0.5 rounded-full uppercase tracking-wider border border-white/20">
+                        <span className="text-[10px] font-black bg-white/25 md:bg-white/20 text-white md:backdrop-blur-sm px-2 py-0.5 rounded-full uppercase tracking-wider border border-white/20">
                           {card.badge}
                         </span>
                       )}
@@ -423,6 +438,7 @@ export function AmazonHeroCarousel() {
                                 alt={item.title}
                                 className="w-full h-full object-cover rounded-md group-hover/quad:scale-105 transition-transform duration-300"
                                 loading="lazy"
+                                decoding="async"
                               />
                             </div>
                             <span className="text-[10px] sm:text-[11px] font-bold text-gray-800 text-center line-clamp-1 mt-1.5 group-hover/quad:text-[#C41230] transition-colors">
@@ -441,9 +457,10 @@ export function AmazonHeroCarousel() {
                           alt={card.heroAlt || card.title}
                           className="w-full h-full object-cover group-hover/hero:scale-105 transition-transform duration-500"
                           loading="lazy"
+                          decoding="async"
                         />
                         <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent flex items-end p-2.5">
-                          <span className="text-[11px] font-bold text-white bg-black/40 backdrop-blur-md px-2.5 py-1 rounded-md border border-white/20">
+                          <span className="text-[11px] font-bold text-white bg-black/55 md:bg-black/40 md:backdrop-blur-md px-2.5 py-1 rounded-md border border-white/20">
                             Featured Deal
                           </span>
                         </div>

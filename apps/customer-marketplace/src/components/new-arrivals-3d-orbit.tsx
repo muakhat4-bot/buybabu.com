@@ -31,6 +31,7 @@ export function NewArrivals3DOrbit({
   const [viewportWidth, setViewportWidth] = React.useState(1280);
   const [isReducedMotion, setIsReducedMotion] = React.useState(false);
   const [isInViewport, setIsInViewport] = React.useState(true);
+  const [isPageVisible, setIsPageVisible] = React.useState(true);
   const [activeProductIndex, setActiveProductIndex] = React.useState(0);
   const [hoveredSlot, setHoveredSlot] = React.useState<number | null>(null);
   const [lightboxIndex, setLightboxIndex] = React.useState<number | null>(null);
@@ -60,7 +61,7 @@ export function NewArrivals3DOrbit({
   const isMobile = viewportWidth < 640;
   const isTablet = viewportWidth >= 640 && viewportWidth < 1024;
 
-  const slotCount = isMobile ? 32 : isTablet ? 48 : 66;
+  const slotCount = isMobile ? 16 : isTablet ? 48 : 66;
   const ringWidth = isMobile
     ? viewportWidth * 0.92
     : isTablet
@@ -115,9 +116,16 @@ export function NewArrivals3DOrbit({
       observer.observe(sectionRef.current);
     }
 
+    const handleVisibilityChange = () => {
+      setIsPageVisible(!document.hidden);
+    };
+    setIsPageVisible(!document.hidden);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
     return () => {
       mediaQuery.removeEventListener('change', mqListener);
       window.removeEventListener('resize', updateWidth);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
       observer.disconnect();
     };
   }, []);
@@ -140,7 +148,7 @@ export function NewArrivals3DOrbit({
 
   // 3. Single 60fps requestAnimationFrame Physics & Transform Loop
   React.useEffect(() => {
-    if (totalProducts === 0 || !isInViewport) return undefined;
+    if (totalProducts === 0 || !isInViewport || !isPageVisible) return undefined;
 
     let rafId = 0;
     const angleStep = (Math.PI * 2) / slotCount;
@@ -228,7 +236,7 @@ export function NewArrivals3DOrbit({
 
     rafId = requestAnimationFrame(renderFrame);
     return () => cancelAnimationFrame(rafId);
-  }, [totalProducts, slotCount, rx, ry, rz, isInViewport, isReducedMotion, isMobile, lightboxIndex]);
+  }, [totalProducts, slotCount, rx, ry, rz, isInViewport, isPageVisible, isReducedMotion, isMobile, lightboxIndex]);
 
   // 4. Pointer / Drag Handlers (Desktop + Touch)
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -322,7 +330,7 @@ export function NewArrivals3DOrbit({
 
       {/* Centered High-Contrast White Header */}
       <div className="relative z-20 container mx-auto px-4 text-center mb-4 md:mb-6">
-        <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 backdrop-blur-sm border border-white/25 text-white text-[10px] md:text-xs font-bold uppercase tracking-widest mb-2.5">
+        <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/20 md:bg-white/15 md:backdrop-blur-sm border border-white/25 text-white text-[10px] md:text-xs font-bold uppercase tracking-widest mb-2.5">
           <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
           Curated Gallery
         </span>

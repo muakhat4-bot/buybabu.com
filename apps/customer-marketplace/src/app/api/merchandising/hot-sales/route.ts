@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@villex/supabase';
+import { sanitizeProductImages } from '@/lib/image-url';
 
 export const dynamic = 'force-dynamic';
 
@@ -174,8 +175,7 @@ export async function GET() {
 
         const variants = p.product_variants || [];
         const defaultVariant = variants[0];
-        const imagesObj = (p.images as any) || { main: '', gallery: [] };
-        const mainImage = imagesObj.main || (Array.isArray(imagesObj) ? imagesObj[0] : '') || 'https://images.unsplash.com/photo-1531403009284-440f080d1e12?w=500&auto=format&fit=crop&q=80';
+        const { mainImage, images } = sanitizeProductImages(p.images, p.id);
 
         const price = Number(defaultVariant?.price || 0);
         const oldPrice = defaultVariant?.compare_at_price ? Number(defaultVariant.compare_at_price) : undefined;
@@ -190,7 +190,7 @@ export async function GET() {
           brand: p.brand || 'Generic',
           description: p.description || '',
           image: mainImage,
-          images: [mainImage, ...(imagesObj.gallery || [])],
+          images,
           price,
           oldPrice,
           discount,
