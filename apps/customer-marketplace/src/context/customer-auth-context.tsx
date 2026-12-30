@@ -19,11 +19,12 @@ interface CustomerAuthContextType {
   profile: CustomerProfile | null;
   isLoggedIn: boolean;
   isLoading: boolean;
-  signUpWithEmail: (email: string, password: string, firstName: string, lastName: string, phone?: string) => Promise<{ error: any }>;
+  signUpWithEmail: (email: string, password: string, firstName: string, lastName: string, phone?: string) => Promise<{ error: any; needsEmailConfirmation?: boolean }>;
   signInWithEmail: (email: string, password: string) => Promise<{ error: any }>;
   signInWithGoogle: () => Promise<{ error: any }>;
   signInWithPhoneOtp: (phone: string) => Promise<{ error: any }>;
   verifyPhoneOtp: (phone: string, token: string) => Promise<{ error: any }>;
+  resetPassword: (email: string) => Promise<{ error: any }>;
   signOut: () => Promise<void>;
   refreshProfile: () => Promise<void>;
 }
@@ -32,40 +33,75 @@ const CustomerAuthContext = React.createContext<CustomerAuthContextType | undefi
 
 const supabaseUrlConfig = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL;
 const isUnconfigured = !supabaseUrlConfig || supabaseUrlConfig.includes('placeholder-project-id');
+const isProdUnconfigured = isUnconfigured && process.env.NODE_ENV === 'production';
+const CONFIG_ERROR = new Error('Authentication service is not configured. Please contact support.');
 
 export function CustomerAuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = React.useState<User | null>(null);
   const [session, setSession] = React.useState<Session | null>(null);
   const [profile, setProfile] = React.useState<CustomerProfile | null>(null);
   const [isLoading, setIsLoading] = React.useState(true);
+  const syncInFlightRef = React.useRef<Map<string, Promise<void>>>(new Map());
 
-  // Sync profile to database using server API route
+  // Sync profile to database using server API route (deduplicated per user)
   const syncProfile = React.useCallback(async (currentUser: User, token: string) => {
-    try {
-      const response = await fetch('/api/auth/sync', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify({
-          id: currentUser.id,
-          email: currentUser.email,
-          firstName: currentUser.user_metadata?.firstName || currentUser.user_metadata?.first_name || currentUser.email?.split('@')[0] || 'Customer',
-          lastName: currentUser.user_metadata?.lastName || currentUser.user_metadata?.last_name || 'Buyer',
-          phone: currentUser.phone || currentUser.user_metadata?.phone || null
-        })
-      });
-
-      if (response.ok) {
-        const data = await response.json();
-        if (data.success && data.profile) {
-          setProfile(data.profile);
-        }
-      }
-    } catch (err) {
-      console.error('Failed to sync profile with database:', err);
+    const existing = syncInFlightRef.current.get(currentUser.id);
+    if (existing) {
+      return existing;
     }
+
+    const rawFullName = String(
+      currentUser.user_metadata?.full_name ||
+      currentUser.user_metadata?.name ||
+      ''
+    ).trim();
+    const [parsedFirst, ...restLast] = rawFullName ? rawFullName.split(/\s+/) : [];
+    const parsedLast = restLast.join(' ');
+
+    const resolvedFirstName =
+      currentUser.user_metadata?.firstName ||
+      currentUser.user_metadata?.first_name ||
+      parsedFirst ||
+      currentUser.email?.split('@')[0] ||
+      'Customer';
+    const resolvedLastName =
+      currentUser.user_metadata?.lastName ||
+      currentUser.user_metadata?.last_name ||
+      parsedLast ||
+      '';
+
+    const syncPromise = (async () => {
+      try {
+        const response = await fetch('/api/auth/sync', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+          },
+          body: JSON.stringify({
+            id: currentUser.id,
+            email: currentUser.email || null,
+            firstName: resolvedFirstName,
+            lastName: resolvedLastName,
+            phone: currentUser.phone || currentUser.user_metadata?.phone || null
+          })
+        });
+
+        if (response.ok) {
+          const data = await response.json();
+          if (data.success && data.profile) {
+            setProfile(data.profile);
+          }
+        }
+      } catch (err) {
+        console.error('Failed to sync profile with database:', err);
+      } finally {
+        syncInFlightRef.current.delete(currentUser.id);
+      }
+    })();
+
+    syncInFlightRef.current.set(currentUser.id, syncPromise);
+    return syncPromise;
   }, []);
 
   const refreshProfile = React.useCallback(async () => {
@@ -76,6 +112,11 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
   // Initial session load
   React.useEffect(() => {
     async function loadSession() {
+      if (isProdUnconfigured) {
+        setIsLoading(false);
+        return;
+      }
+
       if (isUnconfigured) {
         // Mock fallback load
         const savedUser = localStorage.getItem('villex_customer_user');
@@ -126,6 +167,9 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
   }, [syncProfile]);
 
   const signUpWithEmail = async (email: string, password: string, firstName: string, lastName: string, phone?: string) => {
+    if (isProdUnconfigured) {
+      return { error: CONFIG_ERROR };
+    }
     if (isUnconfigured) {
       // Mock signup success
       const mockUser = {
@@ -171,13 +215,16 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
           await syncProfile(data.user, data.session.access_token);
         }
       }
-      return { error: null };
+      return { error: null, needsEmailConfirmation: !data.session };
     } catch (err) {
       return { error: err };
     }
   };
 
   const signInWithEmail = async (email: string, password: string) => {
+    if (isProdUnconfigured) {
+      return { error: CONFIG_ERROR };
+    }
     if (isUnconfigured) {
       // Mock signin fallback
       const saved = localStorage.getItem('villex_customer_user');
@@ -209,6 +256,9 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
   };
 
   const signInWithGoogle = async () => {
+    if (isProdUnconfigured) {
+      return { error: CONFIG_ERROR };
+    }
     if (isUnconfigured) {
       // Mock OAuth
       const mockUser = {
@@ -245,6 +295,9 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
   };
 
   const signInWithPhoneOtp = async (phone: string) => {
+    if (isProdUnconfigured) {
+      return { error: CONFIG_ERROR };
+    }
     if (isUnconfigured) {
       // Mock phone request
       console.log(`Mock OTP requested for phone: ${phone}`);
@@ -260,6 +313,9 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
   };
 
   const verifyPhoneOtp = async (phone: string, token: string) => {
+    if (isProdUnconfigured) {
+      return { error: CONFIG_ERROR };
+    }
     if (isUnconfigured) {
       // Mock OTP verify
       if (token === '123456') {
@@ -305,6 +361,24 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
     }
   };
 
+  const resetPassword = async (email: string) => {
+    if (isProdUnconfigured) {
+      return { error: CONFIG_ERROR };
+    }
+    if (isUnconfigured) {
+      return { error: null };
+    }
+
+    try {
+      const { error } = await supabaseClient.auth.resetPasswordForEmail(email, {
+        redirectTo: typeof window !== 'undefined' ? `${window.location.origin}/login` : undefined
+      });
+      return { error };
+    } catch (err) {
+      return { error: err };
+    }
+  };
+
   const signOut = async () => {
     if (isUnconfigured) {
       localStorage.removeItem('villex_customer_user');
@@ -337,6 +411,7 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
       signInWithGoogle,
       signInWithPhoneOtp,
       verifyPhoneOtp,
+      resetPassword,
       signOut,
       refreshProfile
     }}>

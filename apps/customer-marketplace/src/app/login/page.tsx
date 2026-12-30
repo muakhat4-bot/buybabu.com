@@ -6,6 +6,14 @@ import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Inpu
 import { Navbar } from '@/components/layout/navbar';
 import { useCustomerAuth } from '@/context/customer-auth-context';
 
+function normalizePkPhone(raw: string): string {
+  const cleaned = raw.replace(/[\s\-()]/g, '');
+  if (cleaned.startsWith('+')) return cleaned;
+  if (/^03\d{9}$/.test(cleaned)) return `+92${cleaned.slice(1)}`;
+  if (/^923\d{9}$/.test(cleaned)) return `+${cleaned}`;
+  return `+${cleaned}`;
+}
+
 function LoginFormInner() {
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -15,6 +23,7 @@ function LoginFormInner() {
     signInWithGoogle, 
     signInWithPhoneOtp, 
     verifyPhoneOtp,
+    resetPassword,
     isLoggedIn 
   } = useCustomerAuth();
 
@@ -41,6 +50,22 @@ function LoginFormInner() {
   const [errorMsg, setErrorMsg] = React.useState('');
   const [successMsg, setSuccessMsg] = React.useState('');
   const [isSubmitting, setIsSubmitting] = React.useState(false);
+
+  // Surface OAuth errors returned in query string or URL hash
+  React.useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const queryParams = new URLSearchParams(window.location.search);
+    const hashStr = window.location.hash.startsWith('#') ? window.location.hash.slice(1) : window.location.hash;
+    const hashParams = new URLSearchParams(hashStr);
+    const oauthErr =
+      queryParams.get('error_description') ||
+      queryParams.get('error') ||
+      hashParams.get('error_description') ||
+      hashParams.get('error');
+    if (oauthErr) {
+      setErrorMsg(decodeURIComponent(oauthErr.replace(/\+/g, ' ')));
+    }
+  }, []);
 
   // Redirect if already logged in
   React.useEffect(() => {
@@ -72,11 +97,13 @@ function LoginFormInner() {
     setSuccessMsg('');
     setIsSubmitting(true);
 
-    const { error } = await signUpWithEmail(regEmail, regPassword, regFirstName, regLastName, regPhone);
+    const { error, needsEmailConfirmation } = await signUpWithEmail(regEmail, regPassword, regFirstName, regLastName, regPhone);
     setIsSubmitting(false);
 
     if (error) {
       setErrorMsg(error.message || 'Registration failed. Please try again.');
+    } else if (needsEmailConfirmation) {
+      setSuccessMsg('Account created! Please check your email to confirm your account before signing in.');
     } else {
       setSuccessMsg('Registration successful! Redirecting...');
       setTimeout(() => router.push('/dashboard'), 1500);
@@ -89,11 +116,7 @@ function LoginFormInner() {
     setSuccessMsg('');
     setIsSubmitting(true);
 
-    // Format phone to international structure if needed (ensure it starts with +)
-    let formattedPhone = phone.trim();
-    if (!formattedPhone.startsWith('+')) {
-      formattedPhone = '+' + formattedPhone;
-    }
+    const formattedPhone = normalizePkPhone(phone);
 
     const { error } = await signInWithPhoneOtp(formattedPhone);
     setIsSubmitting(false);
@@ -113,10 +136,7 @@ function LoginFormInner() {
     setSuccessMsg('');
     setIsSubmitting(true);
 
-    let formattedPhone = phone.trim();
-    if (!formattedPhone.startsWith('+')) {
-      formattedPhone = '+' + formattedPhone;
-    }
+    const formattedPhone = normalizePkPhone(phone);
 
     const { error } = await verifyPhoneOtp(formattedPhone, otpToken);
     setIsSubmitting(false);
@@ -134,6 +154,24 @@ function LoginFormInner() {
     const { error } = await signInWithGoogle();
     if (error) {
       setErrorMsg(error.message || 'Google authentication failed.');
+    }
+  };
+
+  const handleForgotPassword = async () => {
+    setErrorMsg('');
+    setSuccessMsg('');
+    const targetEmail = email.trim();
+    if (!targetEmail) {
+      setErrorMsg('Please enter your email address above first.');
+      return;
+    }
+    setIsSubmitting(true);
+    const { error } = await resetPassword(targetEmail);
+    setIsSubmitting(false);
+    if (error) {
+      setErrorMsg(error.message || 'Failed to send password reset email.');
+    } else {
+      setSuccessMsg(`Password reset link sent to ${targetEmail}. Please check your inbox.`);
     }
   };
 
@@ -226,7 +264,14 @@ function LoginFormInner() {
                   <div className="space-y-1.5">
                     <div className="flex justify-between items-center">
                       <label className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Password</label>
-                      <a href="#" className="text-xs text-primary hover:underline font-semibold">Forgot Password?</a>
+                      <button
+                        type="button"
+                        onClick={handleForgotPassword}
+                        disabled={isSubmitting}
+                        className="text-xs text-primary hover:underline font-semibold"
+                      >
+                        Forgot Password?
+                      </button>
                     </div>
                     <Input
                       type="password"
